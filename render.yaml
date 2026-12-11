@@ -74,8 +74,14 @@ services:
       - key: COOKIE_SAMESITE
         value: none
 
-      # Exact Vercel production origin, JSON array, no wildcard, no trailing
-      # slash. Example: ["https://avarice.vercel.app"]
+      # Exact Vercel production origin(s). All of these are accepted:
+      #   ["https://avarice.vercel.app"]   (JSON array)
+      #   https://avarice.vercel.app       (bare origin)
+      #   https://a.vercel.app,https://b.vercel.app   (comma separated)
+      # No wildcard, no trailing slash. If left empty the API still boots (it
+      # logs a warning and falls back to localhost origins), but browser calls
+      # from the deployed frontend will fail CORS until this is set — so set it
+      # in the dashboard's Environment tab as soon as Vercel gives you a domain.
       - key: CORS_ORIGINS
         sync: false
 

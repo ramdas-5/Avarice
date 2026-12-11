@@ -187,9 +187,18 @@ shorter than 32 characters or `COOKIE_SECURE` is not `true`.
 | `INITIAL_ADMIN_EMAIL` | your admin email (seed only) |
 | `INITIAL_ADMIN_FULL_NAME` | `System Administrator` |
 
-`CORS_ORIGINS` is parsed as **JSON**: double quotes, no wildcard, no trailing comma, scheme included.
-Wildcards are invalid with cookies enabled — the browser rejects `Access-Control-Allow-Origin: *` when
-credentials are sent.
+`CORS_ORIGINS` accepts any of these shapes (scheme required, no trailing slash, no quotes needed):
+
+```text
+["https://<project>.vercel.app"]                  # JSON array
+https://<project>.vercel.app                    # single origin, plain text
+https://a.vercel.app,https://b.vercel.app       # comma separated (also: a preview origin)
+```
+
+An empty value no longer crashes the boot: the API logs a warning and falls back to the localhost
+defaults, so `/health` stays reachable until you add the real origin. Origins must match the browser
+origin **exactly** (scheme + host, no trailing slash), and `*` is refused at startup because the browser
+rejects `Access-Control-Allow-Origin: *` on credentialed requests.
 
 ### 3.2 First boot check
 
@@ -380,7 +389,8 @@ CORS_ORIGINS=["https://<project>.vercel.app"]
 Steps:
 
 1. Render → your service → **Environment**:
-   - `CORS_ORIGINS` = `["https://<project>.vercel.app"]` (exact origin, JSON, no trailing slash)
+   - `CORS_ORIGINS` = `https://<project>.vercel.app` (exact origin, no trailing slash — a JSON array
+     `["https://<project>.vercel.app"]` works too)
    - `COOKIE_SECURE` = `true`
    - `COOKIE_SAMESITE` = `none`
 2. Save — Render redeploys automatically when env vars change (or press **Manual Deploy**).
@@ -511,10 +521,12 @@ python seed.py --email admin@yourdomain.com --reset-password
 | --- | --- | --- |
 | Service fails to boot: `JWT_SECRET_KEY must be at least 32 characters` | production validator | Use the 64-char secret from §1.4 |
 | Service fails to boot: `COOKIE_SECURE must be true` | production validator | Set `COOKIE_SECURE=true` |
+| Boot fails: `error parsing value for field "cors_origins"` / `JSONDecodeError: Expecting value: line 1 column 1` | an older build required strict JSON and the env var was empty or unquoted | Pull the latest `main` (the parser now accepts bare origins, comma lists and empty values), or re-enter the value as `["https://<project>.vercel.app"]` |
+| Boots, but the browser logs CORS errors | `CORS_ORIGINS` still on the localhost fallback (warning in the Render log) | Set it to the exact Vercel origin, save, wait for the restart |
 | Build fails: `No module named ...` | `rootDir` not set to `backend` | Route A handles it; on Route B set Root Directory = `backend` |
 | `prepared statement "__asyncpg_stmt_..." already exists` | statement cache against PgBouncer | `DB_STATEMENT_CACHE_SIZE=0` |
 | Login works, reload signs you out | Strict cookie on a cross-site request | `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` (§6), or use the proxy |
-| Browser console: CORS origin mismatch | `CORS_ORIGINS` ≠ exact `https://` origin | Fix the JSON array, save, wait for restart |
+| Browser console: CORS origin mismatch | `CORS_ORIGINS` ≠ exact `https://` origin | Fix the value (see §3.1 for accepted shapes), save, wait for restart |
 | `NETWORK_ERROR` in the UI | wrong `VITE_API_BASE_URL` (e.g. includes `/api/v1`) or instance asleep | Use origin only; wait for the cold start; redeploy after changing the variable |
 | First request after idle times out | free instance waking | Retry; optionally add a keep-alive ping (§8) |
 | `alembic` hangs or fails with DDL errors | pooled (PgBouncer) endpoint used for migrations | Use the direct URL (`DATABASE_URL_DIRECT`) |

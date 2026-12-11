@@ -216,7 +216,7 @@ The UI is dark-first and uses semantic tokens declared in `frontend/src/index.cs
 | `REFRESH_COOKIE_PATH` | Default `/api/v1/auth`. |
 | `COOKIE_SECURE` | `false` for local HTTP, `true` in production. |
 | `COOKIE_SAMESITE` | Default `strict`. |
-| `CORS_ORIGINS` | JSON array of allowed frontend origins. |
+| `CORS_ORIGINS` | Allowed frontend origins — JSON array, comma-separated list, or a single origin. |
 | `APP_ENV`, `DEBUG` | `development` / `production`. |
 | `INITIAL_ADMIN_*` | Defaults used by `seed.py`. |
 

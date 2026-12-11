@@ -121,7 +121,7 @@ python -m pytest -q
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Default 7. |
 | `REFRESH_COOKIE_NAME` / `_PATH` | Default `avarice_refresh_token` / `/api/v1/auth`. |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` | Production cookie policy. |
-| `CORS_ORIGINS` | JSON array of allowed SPA origins. |
+| `CORS_ORIGINS` | Allowed SPA origins — JSON array, comma-separated list, or a single origin. |
 | `DB_STATEMENT_CACHE_SIZE` | Set `0` for PgBouncer/Neon transaction pooling. |
 
 See the root `README.md` for the full system documentation, API surface, and deployment notes.
