@@ -19,9 +19,32 @@ import type {
   UserPublic,
 } from "@/lib/types";
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000"
-).replace(/\/+$/, "");
+/**
+ * Vite inlines VITE_API_BASE_URL at build time, and host dashboards routinely
+ * store shapes that `fetch` cannot treat as absolute: a bare host, stray
+ * leading slashes (`/https://api.onrender.com`), a single-slash scheme
+ * (`https:/api.onrender.com`), or trailing slashes. Any of those makes the URL
+ * relative, so the request hits the SPA host and 404s instead of reaching the
+ * API. Normalize them here so the deployed bundle is immune to paste damage.
+ *
+ * An explicitly empty value stays empty: that is the documented Vercel proxy
+ * setup, where requests are relative and rewritten server-side.
+ */
+function resolveApiBaseUrl(raw: string | undefined): string {
+  if (raw === undefined) return "http://localhost:8000";
+
+  let value = raw.trim();
+  if (!value) return "";
+
+  value = value.replace(/^\/+/, ""); // "/https://host" -> "https://host"
+  value = value.replace(/^(https?):\/*/i, "$1://"); // "https:/host" -> "https://host"
+  if (!/^https?:\/\//i.test(value)) {
+    value = `https://${value}`; // bare host pasted without a scheme
+  }
+  return value.replace(/\/+$/, "");
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 const API_PREFIX = "/api/v1";
 
 /** In-memory access token. The refresh token stays in an HttpOnly cookie. */
