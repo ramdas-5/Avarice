@@ -22,7 +22,7 @@ on:
       seed_admin:
         description: "After migrating, create or refresh the first ADMIN account"
         type: boolean
-        default: false
+        default: true
       deploy:
         description: "Trigger a Render deploy after the migration succeeds"
         type: boolean
