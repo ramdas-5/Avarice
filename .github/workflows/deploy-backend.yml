@@ -99,14 +99,6 @@ jobs:
               ;;
           esac
           if [ "$ok" -ne 0 ]; then exit 1; fi
-          python - <<'PY'
-          from urllib.parse import urlsplit
-          from app.core.config import get_settings
-
-          url = get_settings().database_url
-          parts = urlsplit(url)
-          print(f"Target: {parts.hostname}:{parts.port or 5432}{parts.path} (driver asyncpg)")
-          PY
 
       - name: Install dependencies
         run: |
@@ -115,6 +107,25 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "::error::Dependency install failed (exit $status): $(grep -m1 -Ei 'error|no matching distribution|failed' pip.log | cut -c1-300)"
+            exit "$status"
+          fi
+
+      # Deliberately after "Install dependencies": importing app.core.config
+      # needs pydantic, so this must never run on a bare runner.
+      - name: Preflight — validate DATABASE_URL
+        run: |
+          set -o pipefail
+          python - 2>&1 <<'PY' | tee config-check.log
+          from urllib.parse import urlsplit
+          from app.core.config import get_settings
+
+          url = get_settings().database_url
+          parts = urlsplit(url)
+          print(f"Target: {parts.hostname}:{parts.port or 5432}{parts.path} (driver asyncpg)")
+          PY
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Settings failed to load (exit $status): $(grep -m1 -Ei 'Error|ValueError|validation' config-check.log | cut -c1-300)"
             exit "$status"
           fi
 
