@@ -1,466 +1,577 @@
-# Deployment Guide — Avarice 2.O
+# Deployment Guide — Avarice 2.O (100% free tier)
 
-This document is the step-by-step production deployment runbook for this repository. It assumes:
+This is the complete, copy-pasteable runbook for putting Avarice 2.O online **without paying for anything**:
+Neon Free (PostgreSQL), Render Free (FastAPI), Vercel Hobby (React console), and GitHub Actions (free
+migrations — this replaces the paid Render shell).
 
-| Component | Technology | Recommended platform |
-| --- | --- | --- |
-| Database | PostgreSQL 15+ | **Neon** (already supported by `app/core/config.py`) |
-| API | FastAPI + Uvicorn + async SQLAlchemy | **Render** web service (Docker/Railway/Fly alternatives in Appendix A) |
-| Web console | React + Vite (static build) | **Vercel** (`frontend/vercel.json` already configured) |
-
-Everything below is copy-pasteable. Replace every `example.com` / `CHANGE_ME` value with your own.
+Every command and setting below is exact. Replace `<...>` placeholders with your own values.
 
 ---
 
-## 0. Before you deploy (5 minutes)
+## 0. The stack, and what "free" actually means
 
-Run the same checks locally. A deployment that fails these will fail in production.
+| Layer | Service | Free plan | Important limits |
+| --- | --- | --- | --- |
+| Database | **Neon** (PostgreSQL 15+) | Free | ~0.5 GB storage; compute scales to zero when idle; pooled + direct endpoints |
+| API | **Render** Web Service | Free | 750 instance hours/month; **sleeps after 15 min idle**; 512 MB RAM / 0.1 CPU; **no shell**, **no pre-deploy command**, ephemeral disk |
+| Web console | **Vercel** Hobby | Free | Static Vite build; Hobby is licensed for personal/non-commercial projects |
+| Migrations | **GitHub Actions** | Free | 2,000 min/month on private repos, unlimited on public |
+| Keep-alive (optional) | UptimeRobot / cron-job.org | Free | 5–10 min HTTP pings keep the API warm |
 
-```bash
-# From the repository root
-cd backend
-python -m pytest -q
-python -m ruff check app alembic tests seed.py
-python -m alembic heads          # must print exactly one head: 0003_query_indexes
+**Why the old runbook did not work for free:** Render's *Shell* and *Pre-Deploy Command* are paid features.
+On the free plan you cannot open a terminal in the container, so `alembic upgrade head` and `seed.py`
+must run somewhere else. This guide runs them from GitHub Actions (§4, Path A) or from your own laptop
+(§4, Path B).
 
-cd ../frontend
-npm ci
-npm run typecheck
-npm run build
-```
-
-You need:
-
-- A GitHub repository containing this project (both `backend/` and `frontend/`).
-- A Neon account and a Render account.
-- A Vercel account.
-- A domain you control (**strongly recommended**, see §5 — cookies depend on it).
-
-Generate the JWT secret now and keep it somewhere safe:
-
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(64))"
-```
-
----
-
-## 1. Create the PostgreSQL database (Neon)
-
-1. In the Neon console choose **Create project**.
-2. Pick the region closest to your backend region (for example `us-east-2` if Render runs in Ohio). Network distance to the database dominates API latency.
-3. After creation, open **Connect** and copy **two** connection strings:
-   - **Pooled** — the host contains `-pooler`. This is the app runtime URL.
-   - **Direct** — no `-pooler` in the host. Use this only for migrations and seeding.
-4. Keep the default database name (`neondb`) or create `avarice`; the URL path must match.
-5. Confirm TLS is required (`sslmode=require` is in the Neon URL). The backend automatically rewrites `sslmode` → `ssl` for `asyncpg` and appends `ssl=require` in production if it is missing.
-
-Example values:
+**Architecture**
 
 ```text
-# Runtime (pooled)
-postgresql://avarice_user:CHANGE_ME@ep-cool-name-123456-pooler.us-east-2.aws.neon.tech/avarice?sslmode=require
+Browser
+  │  https://<project>.vercel.app        (static SPA, Vercel Hobby)
+  │  fetch https://<service>.onrender.com/api/v1/...
+  ▼
+Render free web service (Uvicorn + FastAPI)
+  │  asyncpg (TLS, statement cache off)
+  ▼
+Neon free PostgreSQL  (pooled endpoint for the app, direct endpoint for migrations)
 
-# Migrations only (direct)
-postgresql://avarice_user:CHANGE_ME@ep-cool-name-123456.us-east-2.aws.neon.tech/avarice?sslmode=require
+GitHub Actions ── alembic upgrade head ──► Neon (direct endpoint)
+              └──► curl Render deploy hook ──► new API release
 ```
 
-Notes:
-
-- Do **not** add `channel_binding` or `pgbouncer=true`; the app strips them, but cleaner URLs avoid confusion.
-- Neon free-tier projects suspend when idle. The first request after suspension is slow (cold start). `pool_pre_ping=True` is already configured, so the app reconnects cleanly. For a production banking console use a paid Neon plan with autoscaling/PITR.
-- Every Render instance opens its own asyncpg pool. With `DB_POOL_SIZE=5` and `DB_MAX_OVERFLOW=10`, one instance can open **15** connections, two instances **30**. Keep the total below your Neon connection limit.
+Because the SPA and the API live on two different free hostnames (`*.vercel.app` and `*.onrender.com`),
+the refresh cookie is **cross-site** and must be `SameSite=None; Secure`. §6 covers this in detail —
+it is the single most common reason a free deployment "logs in but logs out on reload".
 
 ---
 
-## 2. Deploy the API (Render)
+## 1. Prerequisites (10 minutes)
 
-### 2.1 Create the web service
+1. A **GitHub repository** containing this project (both `backend/` and `frontend/`). If it is not pushed yet:
 
-1. Render dashboard → **New +** → **Web Service**.
-2. Connect the GitHub repository.
-3. Set:
+   ```bash
+   git init
+   git add .
+   git commit -m "Avarice 2.O"
+   git branch -M main
+   git remote add origin https://github.com/<you>/<repo>.git
+   git push -u origin main
+   ```
+
+2. Free accounts: [neon.tech](https://neon.tech), [render.com](https://render.com), [vercel.com](https://vercel.com).
+   Sign in to Render and Vercel **with GitHub** so the repositories are visible.
+3. Python 3.11+ and Node 20+ locally (only needed for the local verification and the local-migration path).
+4. Generate the JWT secret now — you will paste the same value into Render and GitHub:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(64))"
+   ```
+
+5. Verify the repository builds before deploying (a failing build burns free minutes and is hard to debug
+   on a platform with no shell):
+
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   python -m ruff check app alembic tests seed.py
+   python -m alembic heads            # prints exactly one head: 0003_query_indexes
+   cd ../frontend
+   npm ci
+   npm run build
+   ```
+
+   `npm ci` works because `frontend/package-lock.json` is committed — Vercel uses the same lockfile, so
+   the deployed bundle matches what you tested.
+
+---
+
+## 2. Create the free PostgreSQL database (Neon)
+
+1. Neon Console → **New Project**.
+   - **Name:** `avarice`
+   - **Postgres version:** the current default (15 or newer; the schema needs `pgcrypto`/`JSONB`, both built in).
+   - **Region:** pick the closest to your Render region. This guide uses **AWS us-east-2 (Ohio)** for both —
+     database latency dominates API latency, so match them.
+2. After provisioning, open **Connect** (or *Dashboard → Connection string*) and copy **two** strings:
+
+   | Purpose | Host looks like | Used by |
+   | --- | --- | --- |
+   | **Pooled** | `ep-xxxx-pooler.us-east-2.aws.neon.tech` | the API on Render (`DATABASE_URL`) |
+   | **Direct** | `ep-xxxx.us-east-2.aws.neon.tech` (no `-pooler`) | `alembic` + `seed.py` (`DATABASE_URL_DIRECT`) |
+
+3. Keep `?sslmode=require` in both URLs. The backend rewrites `sslmode` → asyncpg's `ssl` automatically
+   (see `backend/app/core/config.py`), and forces TLS in production even if the query string is missing.
+4. Choose the database name (default `neondb`) and keep it identical in both URLs.
+5. Do **not** append `channel_binding=...` or `pgbouncer=true`; the app strips them, but cleaner URLs avoid
+   confusion.
+
+Example (yours will differ — never commit these):
+
+```text
+Pooled : postgresql://neondb_owner:<pw>@ep-cool-name-123456-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
+Direct : postgresql://neondb_owner:<pw>@ep-cool-name-123456.us-east-2.aws.neon.tech/neondb?sslmode=require
+```
+
+**Free-plan note:** Neon suspends compute after a few idle minutes. The first query after suspension takes a
+second or two; the engine already uses `pool_pre_ping=True`, so it reconnects cleanly. This is also why the
+API's cold start can look slow — two cold services waking at once.
+
+---
+
+## 3. Deploy the API (Render free web service)
+
+Two equivalent routes. **A** is faster and reproducible; **B** is the manual dashboard route.
+
+### Route A — Blueprint (recommended)
+
+`render.yaml` in the repository root already defines the whole free service.
+
+1. Render Dashboard → **New +** → **Blueprint**.
+2. Select the repository. Render finds `render.yaml`, shows one service: `avarice-api`, plan **Free**,
+   root dir `backend`, health check `/health`.
+3. Fill the prompted values that are marked `sync: false`:
+
+   | Prompt | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the **pooled** Neon URL from §2 |
+   | `JWT_SECRET_KEY` | the 64-char secret from §1.4 |
+   | `CORS_ORIGINS` | `["http://localhost:5173"]` for now — updated in §6 once the Vercel domain exists |
+
+   `INITIAL_ADMIN_EMAIL` is created with a placeholder (`admin@avaricebank.com`) so it never blocks the
+   blueprint. Edit it in **Environment** after creation; the seeding step in §4 passes the real address
+   from a GitHub secret anyway.
+
+4. Click **Apply**. Render builds with `pip install -r requirements.txt` and starts
+   `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`.
+5. Note the service URL: `https://<service-name>.onrender.com`. Service names are globally unique — if
+   `avarice-api` is taken, Render shows an error and you pick e.g. `avarice-api-<initials>`; the URL follows.
+
+### Route B — Manual web service
+
+Render → **New +** → **Web Service** → connect the repo → set exactly:
 
 | Setting | Value |
 | --- | --- |
-| **Name** | `avarice-api` |
-| **Region** | same region as Neon |
-| **Root Directory** | `backend` |
-| **Runtime** | `Python 3` |
-| **Build Command** | `pip install --upgrade pip && pip install -r requirements.txt` |
-| **Start Command** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` |
-| **Health Check Path** | `/health` |
-| **Auto-Deploy** | On commit (recommended) |
+| Name | `avarice-api` (or any unique name) |
+| Language / Runtime | **Python 3** |
+| Region | **Ohio (us-east-2)** — same as Neon |
+| Branch | `main` |
+| Root Directory | `backend` |
+| Build Command | `pip install --upgrade pip && pip install -r requirements.txt` |
+| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` |
+| Instance Type | **Free** |
+| Health Check Path | `/health` |
+| Auto-Deploy | **No** (deploys are triggered by §3.3) |
 
-4. Add the environment variable `PYTHON_VERSION` = `3.11.9` (any 3.11+ patch release works; the code requires `>=3.11`). Put it in the **Environment** tab, not in `.env`.
+Then add the environment variables from the table below (Render → your service → **Environment**).
 
-> Use an **always-on plan** for a banking app. Render's free web services spin down after inactivity, which adds ~30–60 s to the first request and breaks uptime expectations.
+### 3.1 Environment variables
 
-### 2.2 Environment variables
+`APP_ENV=production` turns on startup validation: the service **refuses to boot** if `JWT_SECRET_KEY` is
+shorter than 32 characters or `COOKIE_SECURE` is not `true`.
 
-Set these in Render → your service → **Environment**. Values are read from real environment variables first; there is no `.env` file in production.
+| Variable | Value |
+| --- | --- |
+| `PYTHON_VERSION` | `3.12.8` |
+| `APP_ENV` | `production` |
+| `DEBUG` | `false` |
+| `DATABASE_URL` | pooled Neon URL, keep `?sslmode=require` |
+| `DB_POOL_SIZE` | `5` |
+| `DB_MAX_OVERFLOW` | `5` |
+| `DB_POOL_RECYCLE_SECONDS` | `300` |
+| `DB_STATEMENT_CACHE_SIZE` | `0` |
+| `JWT_SECRET_KEY` | the 64-char secret (≥32 chars required) |
+| `COOKIE_SECURE` | `true` |
+| `COOKIE_SAMESITE` | `none` |
+| `CORS_ORIGINS` | `["https://<project>.vercel.app"]` (filled in §6) |
+| `INITIAL_ADMIN_EMAIL` | your admin email (seed only) |
+| `INITIAL_ADMIN_FULL_NAME` | `System Administrator` |
 
-| Variable | Required | Production value / notes |
-| --- | --- | --- |
-| `APP_ENV` | yes | `production` — enables the security validators |
-| `DEBUG` | yes | `false` |
-| `API_V1_PREFIX` | no | `/api/v1` (default) |
-| `DATABASE_URL` | yes | Neon **pooled** URL with `sslmode=require` |
-| `DB_POOL_SIZE` | yes | `5` (raise only with a matching Neon plan) |
-| `DB_MAX_OVERFLOW` | yes | `10` |
-| `DB_POOL_RECYCLE_SECONDS` | yes | `300` |
-| `DB_STATEMENT_CACHE_SIZE` | yes | `0` — required for Neon/PgBouncer transaction pooling |
-| `JWT_SECRET_KEY` | yes | the 64-byte random string from §0; **at least 32 chars** in production |
-| `JWT_ALGORITHM` | no | `HS256` |
-| `JWT_ISSUER` | no | `avarice` |
-| `JWT_AUDIENCE` | no | `avarice-api` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `15` |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | no | `7` |
-| `REFRESH_COOKIE_NAME` | no | `avarice_refresh_token` |
-| `REFRESH_COOKIE_PATH` | no | `/api/v1/auth` — do not change; the SPA depends on it |
-| `COOKIE_SECURE` | yes | `true` — production startup **fails** if this is false |
-| `COOKIE_SAMESITE` | yes | `strict` when the frontend and API share a registrable domain (see §5) |
-| `CORS_ORIGINS` | yes | JSON array, exactly the frontend origin(s), e.g. `["https://app.example.com"]` |
-| `INITIAL_ADMIN_EMAIL` | no | used only by `seed.py`, e.g. `admin@example.com` |
-| `INITIAL_ADMIN_PASSWORD` | no | omit and let `seed.py` generate one |
-| `INITIAL_ADMIN_FULL_NAME` | no | `System Administrator` |
-| `INITIAL_ADMIN_PHONE` | no | optional |
+`CORS_ORIGINS` is parsed as **JSON**: double quotes, no wildcard, no trailing comma, scheme included.
+Wildcards are invalid with cookies enabled — the browser rejects `Access-Control-Allow-Origin: *` when
+credentials are sent.
 
-`CORS_ORIGINS` is parsed as JSON by `pydantic-settings`. Use double quotes and no trailing comma:
+### 3.2 First boot check
 
-```text
-["https://app.example.com"]
-```
-
-Add the Vercel **preview** origin only if you actually need preview deployments to call production:
-
-```text
-["https://app.example.com","https://avarice-git-main-yourteam.vercel.app"]
-```
-
-Do not use `*`— credentials are enabled and the browser rejects wildcard origins with cookies.
-
-### 2.3 First deploy
-
-Click **Create Web Service** / **Deploy**. The build only installs dependencies; the app does not touch the database until it serves a request, so the first deploy succeeds before migrations run.
-
-Verify liveness immediately (this endpoint does not touch the database):
+The build only installs dependencies, so the first deploy succeeds even before the schema exists. Verify
+liveness (this endpoint does not touch the database):
 
 ```bash
-curl -fsS https://avarice-api.onrender.com/health
+curl -fsS https://<service>.onrender.com/health
 # {"status":"ok","environment":"production"}
 ```
 
-The database readiness probe will fail until §3 is complete:
+Then check database connectivity:
 
 ```bash
-curl -i https://avarice-api.onrender.com/health/db
+curl -fsS https://<service>.onrender.com/health/db
+# {"status":"ok","database":"reachable"}
 ```
+
+`/health/db` runs `SELECT 1`, so it passes on a completely empty database — it proves network + credentials,
+not the schema. The schema is only correct once §4 has applied migrations (`alembic current` → `0003_query_indexes`).
+
+> A free instance that has been idle may take **30–60 seconds** to answer the first request. If the very
+> first `curl` times out, run it again — the instance is thawing, not broken.
+
+### 3.3 Configure the deploy hook (free replacement for auto-deploy)
+
+Render → your service → **Settings** → **Deploy Hook** → *Create Deploy Hook* → copy the URL
+(`https://api.render.com/deploy/srv-...?key=...`).
+
+The hook is a plain `POST` and is available on the free plan. It is used by the GitHub Actions workflow in
+§4 so that **migrations always run before new code goes live**. You can also trigger it from the dashboard
+with **Manual Deploy → Deploy latest commit** whenever you prefer.
 
 ---
 
-## 3. Migrate and seed the database (one time)
+## 4. Migrations and the first ADMIN — without the paid shell
 
-Run this once per environment, from any machine that can reach Neon, using the **direct** (non-pooler) URL. A Render **Shell** works; a local shell does too.
+Pick one path. Both are free; use **Path A** for automatic deploys.
 
-### 3.1 Apply migrations
+### Path A — GitHub Actions (recommended)
+
+The workflow `.github/workflows/deploy-backend.yml` runs `alembic upgrade head` against Neon, optionally
+seeds the admin, then calls the Render deploy hook.
+
+1. Add repository secrets — GitHub → **Settings → Secrets and variables → Actions → New repository secret**:
+
+   | Secret | Value |
+   | --- | --- |
+   | `DATABASE_URL_DIRECT` | the **direct** (no `-pooler`) Neon URL |
+   | `JWT_SECRET_KEY` | the same 64-char secret set on Render |
+   | `RENDER_DEPLOY_HOOK_URL` | the hook from §3.3 |
+   | `INITIAL_ADMIN_EMAIL` | your admin email (needed only for seeding) |
+   | `INITIAL_ADMIN_PASSWORD` | optional; omit and the seed generates a strong one. Minimum 12 chars if set |
+   | `INITIAL_ADMIN_FULL_NAME` | optional, defaults to `System Administrator` |
+
+2. Run it: GitHub → **Actions** → **Backend — migrate & deploy** → **Run workflow** → branch `main`:
+   - `seed_admin`: **true** (first run only)
+   - `deploy`: **true**
+
+3. Watch the log. Success looks like:
+
+   ```text
+   INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial_schema
+   INFO  [alembic.runtime.migration] Running upgrade 0001_initial_schema -> 0002_auth_banking
+   INFO  [alembic.runtime.migration] Running upgrade 0002_auth_banking -> 0003_query_indexes
+   ...
+   0003_query_indexes (head)
+   ADMIN created successfully (id=...)
+   Render deploy triggered.
+   ```
+
+4. **If the seed step generated the password**, copy it from the job log immediately (Actions logs are
+   visible to anyone with repository access; for a private repo that is fine, but store the password in a
+   manager and consider rotating it after first login). To avoid printing a password in logs, set the
+   `INITIAL_ADMIN_PASSWORD` secret and seed with that value instead.
+
+After this, every push to `main` that touches `backend/**` re-runs migrations and deploys automatically.
+`alembic upgrade head` is idempotent, so an unchanged schema is a no-op.
+
+### Path B — From your laptop (no GitHub Actions)
+
+Use the **direct** Neon URL; DDL through PgBouncer can fail.
+
+macOS / Linux:
 
 ```bash
 cd backend
-export DATABASE_URL="postgresql://...@ep-...us-east-2.aws.neon.tech/avarice?sslmode=require"
-export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+export DATABASE_URL="postgresql://...@ep-xxxx.us-east-2.aws.neon.tech/neondb?sslmode=require"
+export JWT_SECRET_KEY="<your 64-char secret>"
 export APP_ENV=production
 export COOKIE_SECURE=true
-
 python -m alembic upgrade head
-python -m alembic current      # 0003_query_indexes (head)
+python -m alembic current        # 0003_query_indexes (head)
 ```
 
-This creates all tables, enums, constraints, and the composite indexes from migration `0003_query_indexes`. Use the direct URL here so DDL does not run through PgBouncer.
-
-### 3.2 Create the first ADMIN
-
-There is **no public registration**. The only way to get the first account is `seed.py`:
+Windows (Git Bash — same commands, or PowerShell with `$env:DATABASE_URL="..."`):
 
 ```bash
-python seed.py \
-  --email admin@example.com \
-  --full-name "System Administrator"
+cd backend
+DATABASE_URL="postgresql://...@ep-xxxx.us-east-2.aws.neon.tech/neondb?sslmode=require" \
+JWT_SECRET_KEY="<your secret>" \
+APP_ENV=production \
+COOKIE_SECURE=true \
+python -m alembic upgrade head
 ```
 
-- With no `--password`, a cryptographically random temporary password is printed **once**. Save it before closing the terminal.
-- The account is created with `must_change_password=True`; the first login is forced through `POST /api/v1/auth/change-password`.
-- Re-running the script is safe: it reports the existing account and exits. To rotate the credential later:
+Then create the administrator (the API has **no public registration**):
 
 ```bash
-python seed.py --email admin@example.com --reset-password
+python seed.py --email admin@yourdomain.com --full-name "System Administrator"
 ```
 
-### 3.3 Verify
+- No `--password` → a random temporary password is printed **once**. Save it.
+- The account is created with `must_change_password=true`; the first login is forced through
+  `POST /api/v1/auth/change-password`.
+- Re-running is safe (it reports the existing account). Rotate later with
+  `python seed.py --email admin@yourdomain.com --reset-password`.
+
+Finally trigger the deploy: Render dashboard → **Manual Deploy → Deploy latest commit** (free), or
+`curl -X POST https://api.render.com/deploy/srv-...?key=...`.
+
+### Path C — Render Shell
+
+**Not available on the free plan** (paid feature). This is exactly why Path A/B exist.
+
+### ### Verify
 
 ```bash
-curl -fsS https://avarice-api.onrender.com/health/db
+curl -fsS https://<service>.onrender.com/health/db
 # {"status":"ok","database":"reachable"}
-
-curl -s -X POST https://avarice-api.onrender.com/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"THE_TEMPORARY_PASSWORD"}' | head -c 400
 ```
+These endpoints do not require the schema; confirm the schema itself from the Actions log (`alembic current`)
+or locally with the **pooled** URL:
 
-The login response contains `access_token` and sets the refresh cookie. If login returns `PASSWORD_CHANGE_REQUIRED` on other endpoints, that is the forced-rotation gate working as designed.
+```bash
+DATABASE_URL="<pooled url>" python -m alembic current   # 0003_query_indexes (head)
+```
 
 ---
 
-## 4. Deploy the web console (Vercel)
+## 5. Deploy the web console (Vercel Hobby)
 
 1. Vercel → **Add New… → Project** → import the same repository.
 2. Configure:
 
-| Setting | Value |
-| --- | --- |
-| **Root Directory** | `frontend` |
-| **Framework Preset** | Vite (auto-detected) |
-| **Build Command** | `npm run build` (from `frontend/vercel.json`) |
-| **Output Directory** | `dist` (from `frontend/vercel.json`) |
-| **Install Command** | `npm ci` (or leave the default) |
-| **Node.js Version** | 20 LTS or newer |
+   | Setting | Value |
+   | --- | --- |
+   | Framework Preset | **Vite** (auto-detected) |
+   | Root Directory | `frontend` |
+   | Build Command | `npm run build` (from `frontend/vercel.json`) |
+   | Output Directory | `dist` (from `frontend/vercel.json`) |
+   | Install Command | leave default — the committed `package-lock.json` makes Vercel use `npm ci` |
+   | Node.js Version | 20 LTS or newer (Project → Settings → General) |
 
-3. Add the environment variable for **Production** (and Preview if needed):
+3. Environment variables (Production **and** Preview):
 
-| Variable | Value |
-| --- | --- |
-| `VITE_API_BASE_URL` | `https://api.example.com` — the API **origin only**, no `/api/v1`, no trailing slash |
-| `VITE_APP_NAME` | `Avarice 2.O` |
+   | Variable | Value |
+   | --- | --- |
+   | `VITE_API_BASE_URL` | `https://<service>.onrender.com` — **origin only**, no `/api/v1`, no trailing slash |
+   | `VITE_APP_NAME` | `Avarice 2.O` |
 
-4. Click **Deploy**.
+4. **Deploy**. Note the production domain: `https://<project>.vercel.app`.
+5. `frontend/vercel.json` already ships the SPA rewrite (deep links like `/accounts/<uuid>` return
+   `index.html`), immutable caching for hashed assets, and baseline security headers.
 
-`src/lib/api.ts` appends `/api/v1` to `VITE_API_BASE_URL`, so a value ending in `/api/v1` would produce `/api/v1/api/v1/...`.
+Two rules that break deployments if ignored:
 
-Vite inlines `VITE_*` variables at **build time**. After changing `VITE_API_BASE_URL`, redeploy the frontend; restarting is not enough.
+- `src/lib/api.ts` appends `/api/v1` itself. A value ending in `/api/v1` produces `/api/v1/api/v1/...`.
+- Vite inlines `VITE_*` values at **build time**. Changing `VITE_API_BASE_URL` requires a **redeploy**
+  (Vercel → Deployments → ⋯ → Redeploy), not just a restart.
 
-`frontend/vercel.json` already provides the SPA rewrite (deep links like `/accounts/<uuid>` return `index.html`), immutable caching for `/assets/*`, and baseline security headers. Do not remove the catch-all rewrite.
+Preview deployments get their own random hostname. Either add that preview origin to `CORS_ORIGINS`
+temporarily, or always test against the production domain.
 
 ---
 
-## 5. Domains, CORS, and cookies (the part that usually breaks)
+## 6. Connect the two: CORS and the cross-site cookie
 
-The SPA keeps the access token in memory and authenticates refreshes with an **HttpOnly cookie** scoped to `Path=/api/v1/auth`, `SameSite` per `COOKIE_SAMESITE`, `Secure` per `COOKIE_SECURE`. Choose one of the three layouts below.
-
-### Option A — Same registrable domain (recommended)
-
-```text
-app.example.com   -> Vercel (frontend)
-api.example.com   -> Render (backend)
-```
-
-Both are same-site (`example.com`), so `COOKIE_SAMESITE=strict` works and the refresh cookie is sent on `api.example.com` requests.
-
-DNS:
-
-| Type | Name | Value |
-| --- | --- | --- |
-| `CNAME` | `app` | target shown by Vercel for the domain |
-| `CNAME` | `api` | `avarice-api.onrender.com` |
-
-Configuration:
-
-- Render → Settings → Custom Domains → add `api.example.com` (Render issues the TLS certificate).
-- Vercel → Project → Settings → Domains → add `app.example.com`.
-- Render env: `CORS_ORIGINS=["https://app.example.com"]`, `COOKIE_SECURE=true`, `COOKIE_SAMESITE=strict`.
-- Vercel env: `VITE_API_BASE_URL=https://api.example.com` (redeploy).
-
-### Option B — Vercel rewrite proxy (single public origin)
-
-Keep everything on `app.example.com`; Vercel proxies `/api/*` to Render. No third-party cookie, no CORS, no extra DNS record.
-
-1. Set the frontend variable `VITE_API_BASE_URL` to an **empty string** so requests go to the relative path `/api/v1/...`.
-2. In `frontend/vercel.json`, add the API rewrite **before** the SPA catch-all:
-
-```json
-"rewrites": [
-  {
-    "source": "/api/:path*",
-    "destination": "https://avarice-api.onrender.com/api/:path*"
-  },
-  {
-    "source": "/(.*)",
-    "destination": "/index.html"
-  }
-]
-```
-
-3. Render env: `CORS_ORIGINS=["https://app.example.com"]` still (harmless; requests are same-origin from the browser's perspective).
-4. After deploying, open DevTools → Application → Cookies and confirm `avarice_refresh_token` is stored for `app.example.com` with `Path=/api/v1/auth`, `HttpOnly`, `Secure`.
-
-If the cookie is not set, the proxy is not forwarding `Set-Cookie`; in that case use Option A.
-
-### Option C — Truly cross-site (not recommended)
-
-e.g. `avarice.vercel.app` calling `avarice-api.onrender.com`. This requires:
+Free hostnames `*.vercel.app` and `*.onrender.com` are **different sites**, so the refresh cookie is a
+third-party cookie. Two settings make it work:
 
 ```text
-COOKIE_SAMESITE=none
 COOKIE_SECURE=true
-CORS_ORIGINS=["https://avarice.vercel.app"]
+COOKIE_SAMESITE=none
+CORS_ORIGINS=["https://<project>.vercel.app"]
 ```
 
-`SameSite=None` cookies are third-party cookies: Safari's ITP and Chrome's third-party cookie restrictions can block or partition them, so silent refresh may fail intermittently. Only use this for a short-lived demo. Custom domains (Option A) avoid the whole class of problem.
+Steps:
 
-### Quick CORS sanity check
+1. Render → your service → **Environment**:
+   - `CORS_ORIGINS` = `["https://<project>.vercel.app"]` (exact origin, JSON, no trailing slash)
+   - `COOKIE_SECURE` = `true`
+   - `COOKIE_SAMESITE` = `none`
+2. Save — Render redeploys automatically when env vars change (or press **Manual Deploy**).
+3. In the browser DevTools → **Application → Cookies → `https://<service>.onrender.com`** after logging in,
+   confirm `avarice_refresh_token` exists with `HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/v1/auth`.
+
+**Browser support:** `SameSite=None` works in Chrome, Edge and Firefox. Safari (and iOS in-app browsers)
+blocks third-party cookies by default, so there the silent refresh can fail and a hard reload may return
+you to `/login`. If you need Safari to work, use the single-origin proxy below — still free.
+
+### Optional: single-origin proxy (no third-party cookies at all)
+
+Everything is served from `https://<project>.vercel.app`; Vercel proxies `/api/*` to Render, so the cookie
+is first-party in every browser.
+
+1. Vercel → Project → Settings → Environment Variables: set `VITE_API_BASE_URL` to an **empty string**, then
+   redeploy (requests become relative `/api/v1/...`).
+2. Replace `rewrites` in `frontend/vercel.json` — the API rule **must precede** the SPA catch-all:
+
+   ```json
+   "rewrites": [
+     { "source": "/api/:path*", "destination": "https://<service>.onrender.com/api/:path*" },
+     { "source": "/(.*)", "destination": "/index.html" }
+   ]
+   ```
+
+3. Render env: `COOKIE_SAMESITE=strict` (or `lax`) and `CORS_ORIGINS=["https://<project>.vercel.app"]`.
+4. Caveat: the proxy waits on the API. While the free instance is cold (~30–60 s) the first proxied
+   request can time out — reload once. Keeping the API warm (§8) removes this.
+
+### CORS sanity check
 
 ```bash
-curl -i -X OPTIONS https://api.example.com/api/v1/auth/login \
-  -H "Origin: https://app.example.com" \
+curl -i -X OPTIONS https://<service>.onrender.com/api/v1/auth/login \
+  -H "Origin: https://<project>.vercel.app" \
   -H "Access-Control-Request-Method: POST" \
   -H "Access-Control-Request-Headers: content-type"
 ```
 
-Expect `access-control-allow-origin: https://app.example.com` and `access-control-allow-credentials: true`. A missing header means `CORS_ORIGINS` does not exactly match the browser origin (scheme + host + port).
+Expect `access-control-allow-origin: https://<project>.vercel.app` and
+`access-control-allow-credentials: true`. If either header is missing, `CORS_ORIGINS` does not match the
+browser origin exactly (scheme + host, no trailing slash) or the service has not restarted yet.
 
 ---
 
-## 6. Production smoke test
-
-Run in this order. Each line should pass before moving on.
+## 7. Smoke test the free deployment
 
 ```bash
-# 1. Liveness / readiness
-curl -fsS https://api.example.com/health
-curl -fsS https://api.example.com/health/db
+export API=https://<service>.onrender.com
+export APP=https://<project>.vercel.app
 
-# 2. OpenAPI is served
-curl -fsS -o /dev/null -w "%{http_code}\n" https://api.example.com/docs
-
-# 3. Unauthenticated access is denied
-curl -s -o /dev/null -w "%{http_code}\n" https://api.example.com/api/v1/accounts   # 401
-
-# 4. Frontend is served
-curl -fsS -o /dev/null -w "%{http_code}\n" https://app.example.com
+curl -fsS $API/health                                  # {"status":"ok",...}
+curl -fsS $API/health/db                               # database reachable
+curl -s -o /dev/null -w "%{http_code}\n" $API/docs     # 200
+curl -s -o /dev/null -w "%{http_code}\n" $API/api/v1/accounts   # 401 (auth is enforced)
+curl -fsS -o /dev/null -w "%{http_code}\n" $APP        # 200
 ```
 
-Then in a browser (use a private window):
+Then in a private/incognito window:
 
-1. Sign in as the seeded admin with the temporary password → you are forced to `/change-password`.
-2. Set a strong new password → land on `/dashboard`.
-3. DevTools → Application → Cookies: one `avarice_refresh_token`, `HttpOnly`, `Secure`, `Path=/api/v1/auth`, `SameSite=Strict` (Option A).
-4. Hard-reload: the access token is gone from memory but `POST /auth/refresh` restores the session (you stay signed in).
-5. Provision a STAFF and a CONSUMER user; verify KYC, open accounts for the consumer, and sign in as the consumer in another private window.
-6. Consumer submits a deposit request → it stays `PENDING`; staff approves it on `/approvals` → balance increases.
-7. Consumer submits a withdrawal, staff rejects it with a reason → status `FAILED`, no balance change.
-8. `/audit` as admin shows the login, provisioning, account, and approval entries.
-9. Sign out → refresh cookie is cleared; protected routes redirect to `/login`.
-
-If step 5–6 are performed on the live database, remember that this is real financial data. Use a staging environment for destructive testing.
-
----
-
-## 7. Security hardening checklist
-
-- [ ] `APP_ENV=production`, `DEBUG=false`.
-- [ ] `JWT_SECRET_KEY` is at least 32 random characters and stored only in the platform secret store (never in git, never in the frontend).
-- [ ] `COOKIE_SECURE=true`; HTTPS enforced on both domains (Render/Vercel do this automatically).
-- [ ] `CORS_ORIGINS` lists exact origins, no wildcards.
-- [ ] Seeded admin password rotated on first login; no shared admin credentials.
-- [ ] Only `VITE_*` values reach the browser. Never expose `DATABASE_URL`, `JWT_SECRET_KEY`, or `INITIAL_ADMIN_PASSWORD` to Vercel.
-- [ ] Enable Neon **point-in-time restore** / backups and test a restore once.
-- [ ] Set up uptime monitoring against `/health` (liveness) and `/health/db` (readiness).
-- [ ] Add edge rate limiting (Cloudflare, Vercel WAF, or Render-level) on `/api/v1/auth/*`. The app has no built-in rate limiter.
-- [ ] Restrict `/docs` and `/openapi.json` at the edge if exposing the API schema is undesirable.
-- [ ] Keep `pytest`, `ruff`, `npm run typecheck`, and `npm run build` green in CI before deploy.
-- [ ] Review the audit log retention policy with your compliance requirements; `audit_logs` is append-only by design.
+1. Sign in with the seeded admin. With `must_change_password=true` you land on `/change-password`.
+2. Set a strong password → you arrive at `/dashboard`.
+3. DevTools → Application → Cookies: one `avarice_refresh_token`, `HttpOnly`, `Secure`,
+   `SameSite=None`, `Path=/api/v1/auth`.
+4. Hard reload — the access token is memory-only, so the app must call `POST /auth/refresh` and keep you
+   signed in. If it kicks you to `/login`, revisit §6.
+5. As admin, provision a STAFF user and a CONSUMER user, verify the consumer's KYC, open an account.
+6. Consumer requests a deposit → stays `PENDING`; staff approves on `/approvals` → balance increases.
+7. Consumer requests a withdrawal → staff rejects with a reason → `FAILED`, balance unchanged.
+8. `/audit` shows the login, provisioning, account and approval entries (ADMIN only).
+9. Sign out → the refresh cookie is cleared and protected routes redirect to `/login`.
 
 ---
 
-## 8. Day-2 operations
+## 8. Cold starts and keeping it up (free)
 
-### Deploying a change
+| Reality | Mitigation |
+| --- | --- |
+| Render sleeps after 15 min idle; wake costs ~30–60 s | Accept it for a demo, or ping every 5–10 min (§below) |
+| Free plan = 750 instance-hours/month | One service awake 24/7 uses ~744 h — it fits, with no room for a second free service |
+| Neon scales to zero when idle | First query after wake is slower; `pool_pre_ping` handles reconnects |
+| Free instance has 512 MB / 0.1 CPU | Keep `uvicorn` at a **single** worker; do not raise `DB_POOL_SIZE` |
 
-1. Merge to the deploy branch.
-2. If the change includes a migration: run `alembic upgrade head` against the **direct** URL **before** the new code starts serving (or in a release step). The API is backward compatible within this repo, but migrations are never applied automatically on boot.
-3. Render auto-deploys the API; Vercel auto-deploys the frontend.
-4. Re-run the `curl` checks in §6.
-5. `alembic current` should equal `alembic heads`; `alembic check` reports schema drift.
-
-### Rolling back
-
-- **Code:** Render → Deploys → *Rollback*; Vercel → Deployments → *Promote* the previous build.
-- **Indexes only:** `alembic downgrade 0002_auth_banking` drops the performance indexes added by `0003_query_indexes`; it is data-safe.
-- **Never** downgrade below `0001_initial_schema` on a database with real data — that drops tables.
-
-### Scaling
-
-- The API is stateless; sessions are DB-backed (`refresh_tokens`, `users.token_version`), so multiple instances need no sticky sessions.
-- Connection budget: `instances × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` must stay under the Neon limit. Two instances with the defaults = 30 connections.
-- Keep `DB_STATEMENT_CACHE_SIZE=0` with the pooled endpoint. Raise `DB_POOL_SIZE` before adding workers; `uvicorn` workers each get their own pool.
-- Dashboard and list endpoints use pagination (`page_size` max 100). Keep it that way; do not add unbounded `all()` queries.
+**Free keep-alive:** create a monitor at UptimeRobot (free, 5-minute interval) or cron-job.org pointing at
+`https://<service>.onrender.com/health`. That endpoint is cheap and does not touch the database — ideal for
+keeping the instance awake without burning Neon compute hours. Note that this consumes most of the 750-hour
+monthly allowance, so use it only while you need the demo to be instantly responsive.
 
 ---
 
-## 9. Troubleshooting
+## 9. Day-2 operations (free plan)
+
+**Deploy a change**
+
+1. Push to `main`. Backend changes → GitHub Actions runs migrations, then triggers the Render deploy hook.
+   Frontend changes → Vercel builds and promotes automatically.
+2. Re-run the §7 `curl` checks.
+3. If you use the manual path: run `alembic upgrade head` **before** clicking *Manual Deploy* in Render, so
+   new code never meets an old schema.
+
+**Roll back**
+
+- API: Render → **Deploys** → ⋯ → **Rollback** to the previous build (free), then
+  `alembic downgrade <previous_revision>` from GitHub Actions/local if the release included a migration.
+- Web: Vercel → **Deployments** → **Promote to Production** on the previous build.
+- Migrations: `alembic downgrade 0002_auth_banking` drops only the indexes added by `0003_query_indexes`
+  (data-safe). Never downgrade below `0001_initial_schema` on a database with real data — it drops tables.
+
+**Logs without a shell**
+
+- Render → your service → **Logs** (live tail and search, free).
+- Vercel → Project → **Deployments → Functions/Build logs**.
+- GitHub Actions run logs for migration output.
+
+**Useful one-offs from your laptop** (all free, all against the **direct** Neon URL):
+
+```bash
+alembic current                # deployed revision
+alembic heads                  # should match: 0003_query_indexes
+python seed.py --email admin@yourdomain.com --reset-password
+```
+
+---
+
+## 10. Troubleshooting (free-tier specific)
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Startup fails: `JWT_SECRET_KEY must be at least 32 characters` | `APP_ENV=production` validator | Use a longer secret |
-| Startup fails: `COOKIE_SECURE must be true` | production validator | Set `COOKIE_SECURE=true` |
-| `InvalidCatalogName` / `database "..." does not exist` | URL path wrong | Copy the full Neon URL; do not edit the database name |
+| Service fails to boot: `JWT_SECRET_KEY must be at least 32 characters` | production validator | Use the 64-char secret from §1.4 |
+| Service fails to boot: `COOKIE_SECURE must be true` | production validator | Set `COOKIE_SECURE=true` |
+| Build fails: `No module named ...` | `rootDir` not set to `backend` | Route A handles it; on Route B set Root Directory = `backend` |
 | `prepared statement "__asyncpg_stmt_..." already exists` | statement cache against PgBouncer | `DB_STATEMENT_CACHE_SIZE=0` |
-| Login succeeds but reload signs you out | cookie not stored / not sent | Check `Secure`, `SameSite`, and the §5 layout; confirm `Path=/api/v1/auth` |
-| Browser console CORS error on login | origin mismatch or wildcard | Set `CORS_ORIGINS` to the exact `https://` origin and redeploy |
-| `NETWORK_ERROR` in the UI | wrong `VITE_API_BASE_URL` or backend asleep | Use origin only, no `/api/v1`; use an always-on plan |
-| 403 `PASSWORD_CHANGE_REQUIRED` | forced first-login rotation | Call `POST /api/v1/auth/change-password`; seed with `--no-force-change` only for non-production |
-| 502/503 immediately after deploy | app still booting / health check failing | Check Render logs; `/health` must return 200 |
-| Migrations fail through the pooled host | PgBouncer transaction pooling and DDL | Run Alembic with the direct Neon URL |
-| Empty tables after deploy | migrations applied to a different database/branch | Check `alembic current` against the same `DATABASE_URL` the API uses |
+| Login works, reload signs you out | Strict cookie on a cross-site request | `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` (§6), or use the proxy |
+| Browser console: CORS origin mismatch | `CORS_ORIGINS` ≠ exact `https://` origin | Fix the JSON array, save, wait for restart |
+| `NETWORK_ERROR` in the UI | wrong `VITE_API_BASE_URL` (e.g. includes `/api/v1`) or instance asleep | Use origin only; wait for the cold start; redeploy after changing the variable |
+| First request after idle times out | free instance waking | Retry; optionally add a keep-alive ping (§8) |
+| `alembic` hangs or fails with DDL errors | pooled (PgBouncer) endpoint used for migrations | Use the direct URL (`DATABASE_URL_DIRECT`) |
+| `relation "users" does not exist` on first login | migrations never ran | Run the Actions workflow (§4) or `alembic upgrade head` locally |
+| Login returns 401 right after seeding | seed failed, or different database | Check the Actions log; `alembic current` against the pooled URL |
+| 403 `PASSWORD_CHANGE_REQUIRED` | forced first-login rotation | Call `POST /api/v1/auth/change-password` |
+| Render says service name unavailable | `onrender.com` names are global | Pick another name and update `VITE_API_BASE_URL` + `CORS_ORIGINS` |
 
 ---
 
-## Appendix A — Docker / other hosts
+## 11. Security checklist for this deployment
 
-If you deploy to Fly.io, Railway, Google Cloud Run, Azure Container Apps, or a VPS, use this `backend/Dockerfile` as the build unit (it honors `$PORT`):
+- [ ] `APP_ENV=production`, `DEBUG=false`.
+- [ ] `JWT_SECRET_KEY` ≥ 32 random chars, stored only in Render + GitHub secrets (never in git).
+- [ ] `COOKIE_SECURE=true`; `COOKIE_SAMESITE=none` only because the free hostnames differ.
+- [ ] `CORS_ORIGINS` lists exact origins — no `*` (invalid together with credentials).
+- [ ] Seeded admin password rotated on first login; no shared admin credentials.
+- [ ] Only `VITE_*` values reach Vercel. `DATABASE_URL`, `JWT_SECRET_KEY` and `INITIAL_ADMIN_PASSWORD`
+      never belong in the frontend project.
+- [ ] `DATABASE_URL_DIRECT` is a GitHub **secret**, not a variable, and Actions logs show no secrets
+      (the seed only prints a generated password).
+- [ ] Add edge rate limiting on `/api/v1/auth/*` — the app has none built in. Cloudflare's free tier or
+      Vercel WAF rules both work.
+- [ ] Restrict `/docs` and `/openapi.json` at the edge if the schema should not be public.
+- [ ] Neon free has limited backup retention — export a `pg_dump` before risky operations.
+- [ ] Treat the free deployment as a demo, not a production banking system (no SLA, single instance,
+      sleeping compute, shared-tenancy limits).
 
-```dockerfile
-FROM python:3.11-slim
+---
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8000
+## 12. When the free tier stops being enough
 
-WORKDIR /app
+| Need | Upgrade |
+| --- | --- |
+| No cold starts | Render paid always-on instance, or a free-alternative VPS (Oracle Cloud Always Free) |
+| Safari-safe cookies without a proxy | a ~$10/yr domain → `app.example.com` + `api.example.com`, then `COOKIE_SAMESITE=strict` |
+| Real backups / PITR | Neon paid plan |
+| Commercial Vercel use | Vercel Pro |
+| Multiple API instances | raise Neon connections first, then add instances (`instances × (DB_POOL_SIZE + DB_MAX_OVERFLOW)`) |
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+---
 
-COPY app ./app
-COPY alembic ./alembic
-COPY alembic.ini seed.py ./
+## Appendix A — Environment reference
 
-EXPOSE 8000
-
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips=*"]
-```
-
-Build and run locally to validate:
-
-```bash
-cd backend
-docker build -t avarice-api .
-docker run --rm -p 8000:8000 --env-file .env avarice-api
-```
-
-Container hosts must still set every variable from §2.2 and run `alembic upgrade head` once with the direct Neon URL.
-
-## Appendix B — Complete environment reference
-
-Backend (`APP_ENV=production` minimum):
+**Render (backend)**
 
 ```text
+PYTHON_VERSION=3.12.8
 APP_ENV=production
 DEBUG=false
-DATABASE_URL=postgresql://USER:PASSWORD@ep-xxxx-pooler.REGION.aws.neon.tech/avarice?sslmode=require
+API_V1_PREFIX=/api/v1
+DATABASE_URL=postgresql://USER:PASSWORD@ep-xxxx-pooler.REGION.aws.neon.tech/neondb?sslmode=require
 DB_POOL_SIZE=5
-DB_MAX_OVERFLOW=10
+DB_MAX_OVERFLOW=5
 DB_POOL_RECYCLE_SECONDS=300
 DB_STATEMENT_CACHE_SIZE=0
-JWT_SECRET_KEY=CHANGE_ME_64_RANDOM_CHARS
+JWT_SECRET_KEY=<64 random chars>
 JWT_ALGORITHM=HS256
 JWT_ISSUER=avarice
 JWT_AUDIENCE=avarice-api
@@ -469,15 +580,58 @@ REFRESH_TOKEN_EXPIRE_DAYS=7
 REFRESH_COOKIE_NAME=avarice_refresh_token
 REFRESH_COOKIE_PATH=/api/v1/auth
 COOKIE_SECURE=true
-COOKIE_SAMESITE=strict
-CORS_ORIGINS=["https://app.example.com"]
-INITIAL_ADMIN_EMAIL=admin@example.com
+COOKIE_SAMESITE=none
+CORS_ORIGINS=["https://<project>.vercel.app"]
+INITIAL_ADMIN_EMAIL=admin@yourdomain.com
 INITIAL_ADMIN_FULL_NAME=System Administrator
 ```
 
-Frontend (Vercel, build-time):
+**Vercel (frontend, build-time)**
 
 ```text
-VITE_API_BASE_URL=https://api.example.com
+VITE_API_BASE_URL=https://<service>.onrender.com
 VITE_APP_NAME=Avarice 2.O
 ```
+
+**GitHub Actions secrets**
+
+```text
+DATABASE_URL_DIRECT      # Neon direct endpoint, no -pooler
+JWT_SECRET_KEY           # same as Render
+RENDER_DEPLOY_HOOK_URL   # https://api.render.com/deploy/srv-...?key=...
+INITIAL_ADMIN_EMAIL      # optional, seed step
+INITIAL_ADMIN_PASSWORD   # optional, seed step
+INITIAL_ADMIN_FULL_NAME  # optional, seed step
+```
+
+---
+
+## Appendix B — Deployment files in this repository
+
+```text
+render.yaml                              Render Blueprint (free plan, env vars, health check)
+.github/workflows/deploy-backend.yml     alembic upgrade head -> optional seed -> Render deploy hook
+frontend/vercel.json                     Vite build, SPA rewrite, asset caching, security headers
+frontend/package-lock.json               reproducible frontend installs (npm ci)
+backend/alembic/                         migrations 0001 -> 0002 -> 0003 (single head)
+backend/seed.py                          one-shot ADMIN bootstrap (no public signup)
+```
+
+## Appendix C — Container / other hosts
+
+If you outgrow Render, the API also runs from a container. Any host that injects `$PORT` works:
+
+```dockerfile
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8000
+WORKDIR /app
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/app ./app
+COPY backend/alembic ./alembic
+COPY backend/alembic.ini backend/seed.py ./
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips=*"]
+```
+
+Every host still needs the Appendix A variables and one `alembic upgrade head` against the direct Neon URL.

@@ -1,0 +1,88 @@
+# ---------------------------------------------------------------------------
+# Render Blueprint — Avarice 2.O API on the FREE plan
+#
+# Deploy: Render Dashboard -> New + -> Blueprint -> pick this repository.
+# Render reads this file, prompts for every `sync: false` value, and creates a
+# free web service. Migrations are NOT run here (the free plan has no shell and
+# no pre-deploy command) — see DEPLOYMENT.md §3 and the GitHub Actions workflow
+# in .github/workflows/deploy-backend.yml.
+#
+# Free-tier behaviour: the service sleeps after 15 idle minutes and wakes on the
+# next request (~30-60 s). The filesystem is ephemeral; all state lives in Neon.
+# ---------------------------------------------------------------------------
+services:
+  - type: web
+    name: avarice-api
+    runtime: python
+    plan: free
+    region: ohio # keep this in the same region as your Neon project
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    # Deploys are triggered by the GitHub Actions workflow *after* migrations
+    # succeed, or manually from the Render dashboard ("Manual Deploy").
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: API_V1_PREFIX
+        value: /api/v1
+
+      # Neon POOLED connection string (host contains "-pooler"). Paste at
+      # blueprint creation time; marked sync:false so it is never in git.
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_RECYCLE_SECONDS
+        value: "300"
+      # Required for Neon/PgBouncer transaction pooling.
+      - key: DB_STATEMENT_CACHE_SIZE
+        value: "0"
+
+      # Generate with: python -c "import secrets; print(secrets.token_urlsafe(64))"
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_ISSUER
+        value: avarice
+      - key: JWT_AUDIENCE
+        value: avarice-api
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "15"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "7"
+      - key: REFRESH_COOKIE_NAME
+        value: avarice_refresh_token
+      - key: REFRESH_COOKIE_PATH
+        value: /api/v1/auth
+
+      # Free hosting puts the SPA on *.vercel.app and the API on
+      # *.onrender.com, which are different sites. A Strict cookie is not sent
+      # on that cross-site request, so refresh would fail. None + Secure is the
+      # only combination that works without a custom domain (DEPLOYMENT.md §6).
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: none
+
+      # Exact Vercel production origin, JSON array, no wildcard, no trailing
+      # slash. Example: ["https://avarice.vercel.app"]
+      - key: CORS_ORIGINS
+        sync: false
+
+      # Used only by seed.py, which runs from GitHub Actions or your laptop.
+      # Change this after the blueprint is created (Environment tab); the
+      # workflow's INITIAL_ADMIN_EMAIL secret takes precedence when seeding.
+      - key: INITIAL_ADMIN_EMAIL
+        value: admin@avaricebank.com
+      - key: INITIAL_ADMIN_FULL_NAME
+        value: System Administrator

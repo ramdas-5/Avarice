@@ -254,20 +254,37 @@ A headless-browser pass covered admin and consumer sign-in, every route, refresh
 
 ---
 
-## 11. Deployment
+## 11. Deployment (100% free tier)
 
-See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the full step-by-step runbook (Neon, Render, Vercel, domains/cookies, migrations, seeding, smoke tests, rollback, and troubleshooting).
+| Layer | Service |
+| --- | --- |
+| PostgreSQL | **Neon Free** — pooled URL for the API, direct URL for migrations |
+| API | **Render Free** web service via root [`render.yaml`](render.yaml) |
+| Web console | **Vercel Hobby**, root directory `frontend` |
+| Migrations + seed | **GitHub Actions** ([`.github/workflows/deploy-backend.yml`](.github/workflows/deploy-backend.yml)) — the Render free plan has no shell |
+
+Full step-by-step runbook: [`DEPLOYMENT.md`](DEPLOYMENT.md) — database, API, migrations without the paid shell,
+admin seeding, Vercel, CORS/cookie setup for the free `*.vercel.app` + `*.onrender.com` split, smoke tests,
+keep-alive, rollback, and free-tier troubleshooting.
 
 ### Backend
 
-1. Provision PostgreSQL (Neon recommended) and run `alembic upgrade head`.
-2. Set production env: `APP_ENV=production`, `DEBUG=false`, `COOKIE_SECURE=true`, a strong `JWT_SECRET_KEY`, and the deployed frontend origin in `CORS_ORIGINS`.
-3. Run `python seed.py ...` once to create the first administrator.
-4. Serve with Uvicorn (behind a TLS-terminating proxy) or a process manager. Keep `DB_STATEMENT_CACHE_SIZE=0` for PgBouncer/Neon transaction pooling.
+1. Create a Neon project; copy the **pooled** (app) and **direct** (migrations) URLs.
+2. Render → **New + → Blueprint** and point it at this repo; fill `DATABASE_URL`, `JWT_SECRET_KEY`,
+   `CORS_ORIGINS`, `INITIAL_ADMIN_EMAIL`. The blueprint sets the free plan, Python version, start command,
+   and `/health` check.
+3. Add the GitHub Actions secrets (`DATABASE_URL_DIRECT`, `JWT_SECRET_KEY`, `RENDER_DEPLOY_HOOK_URL`) and run
+   the workflow with `seed_admin: true`. It migrates Neon, seeds the first ADMIN, then deploys the API.
+4. Production defaults: `APP_ENV=production`, `DEBUG=false`, `COOKIE_SECURE=true`,
+   `COOKIE_SAMESITE=none` (free hostnames are cross-site), `DB_STATEMENT_CACHE_SIZE=0` for PgBouncer.
+   Migrations are never run on boot — the API scales to one sleeping instance.
 
 ### Frontend
 
-Deploy `frontend/` to Vercel with **Root Directory** set to `frontend`. `frontend/vercel.json` configures the Vite build, SPA rewrite, immutable asset caching, and baseline security headers. Set `VITE_API_BASE_URL` in the Vercel project environment.
+Deploy `frontend/` to Vercel with **Root Directory** set to `frontend`. `frontend/vercel.json` configures the
+Vite build, SPA rewrite, immutable asset caching, and baseline security headers; the committed
+`package-lock.json` pins the install. Set `VITE_API_BASE_URL` to the API **origin only**
+(`https://<service>.onrender.com`) and redeploy after any change — Vite inlines it at build time.
 
 ---
 

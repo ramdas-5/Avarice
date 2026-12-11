@@ -1,0 +1,89 @@
+name: Backend — migrate & deploy
+
+# This workflow replaces the paid Render shell / pre-deploy command: it applies
+# Alembic migrations to Neon from a free GitHub Actions runner, optionally seeds
+# the first ADMIN, and only then asks Render to deploy the new code.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   DATABASE_URL_DIRECT     Neon DIRECT (non-pooler) connection string
+#   JWT_SECRET_KEY          same value as the Render service
+#   RENDER_DEPLOY_HOOK_URL  Render -> service -> Settings -> Deploy Hook
+# Optional (only needed for the seed step):
+#   INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD, INITIAL_ADMIN_FULL_NAME
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+    inputs:
+      seed_admin:
+        description: "After migrating, create or refresh the first ADMIN account"
+        type: boolean
+        default: false
+      deploy:
+        description: "Trigger a Render deploy after the migration succeeds"
+        type: boolean
+        default: true
+
+concurrency:
+  group: backend-migrate-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: production
+      DEBUG: "false"
+      COOKIE_SECURE: "true"
+      DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+      JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Apply migrations
+        run: python -m alembic upgrade head
+
+      - name: Report current revision
+        run: python -m alembic current
+
+      - name: Seed first ADMIN
+        if: ${{ github.event.inputs.seed_admin == 'true' }}
+        env:
+          INITIAL_ADMIN_EMAIL: ${{ secrets.INITIAL_ADMIN_EMAIL }}
+          INITIAL_ADMIN_PASSWORD: ${{ secrets.INITIAL_ADMIN_PASSWORD }}
+          INITIAL_ADMIN_FULL_NAME: ${{ secrets.INITIAL_ADMIN_FULL_NAME }}
+        run: |
+          python seed.py \
+            --email "${INITIAL_ADMIN_EMAIL:-admin@avaricebank.com}" \
+            --full-name "${INITIAL_ADMIN_FULL_NAME:-System Administrator}"
+
+      - name: Trigger Render deploy
+        if: ${{ github.event_name == 'push' || github.event.inputs.deploy == 'true' }}
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL is not set; deploy skipped." >&2
+            exit 1
+          fi
+          curl -fsS -X POST "$HOOK"
+          echo "Render deploy triggered."
