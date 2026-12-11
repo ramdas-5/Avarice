@@ -78,6 +78,26 @@ jobs:
               echo "::warning::DATABASE_URL_DIRECT points at Neon's -pooler endpoint. Migrations/DDL through PgBouncer can hang or fail; use the direct host (drop -pooler)."
               ;;
           esac
+          # A copy/paste that keeps the surrounding quotes or a `psql '...'` prefix
+          # produces a URL asyncpg cannot parse; catch it with a readable message.
+          case "$DATABASE_URL" in
+            \'*|\"*|*\'|*\")
+              echo "::error::DATABASE_URL_DIRECT is wrapped in quote characters. Store only the URI itself, beginning with postgresql://"
+              ok=1
+              ;;
+          esac
+          if printf '%s' "$DATABASE_URL" | grep -q '[[:space:]]'; then
+            echo "::error::DATABASE_URL_DIRECT contains a space or newline. Re-copy it as a single line with no padding."
+            ok=1
+          fi
+          case "$DATABASE_URL" in
+            "") ;;
+            postgresql://*|postgres://*) ;;
+            *)
+              echo "::error::DATABASE_URL_DIRECT does not start with postgresql:// or postgres://. Store the plain Neon connection string, not the psql command."
+              ok=1
+              ;;
+          esac
           if [ "$ok" -ne 0 ]; then exit 1; fi
           python - <<'PY'
           from urllib.parse import urlsplit
@@ -89,7 +109,14 @@ jobs:
           PY
 
       - name: Install dependencies
-        run: pip install --upgrade pip && pip install -r requirements.txt
+        run: |
+          set -o pipefail
+          (pip install --upgrade pip && pip install -r requirements.txt) 2>&1 | tee pip.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Dependency install failed (exit $status): $(grep -m1 -Ei 'error|no matching distribution|failed' pip.log | cut -c1-300)"
+            exit "$status"
+          fi
 
       - name: Check database connectivity
         run: |
@@ -121,11 +148,27 @@ jobs:
           sys.exit(asyncio.run(main()))
           PY
 
+      # Each command echoes its own annotation, so the failure reason shows up in
+      # the job's "Annotations" summary and not only inside the step log.
       - name: Apply migrations
-        run: python -m alembic upgrade head
+        run: |
+          set -o pipefail
+          python -m alembic upgrade head 2>&1 | tee alembic.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error::alembic upgrade head failed (exit $status): $(grep -m1 -Ei 'error|exception|invalid|refused|password|denied|does not exist' alembic.log | cut -c1-300)"
+            exit "$status"
+          fi
 
       - name: Report current revision
-        run: python -m alembic current
+        run: |
+          set -o pipefail
+          python -m alembic current 2>&1 | tee alembic-current.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error::alembic current failed (exit $status): $(grep -m1 -Ei 'error|exception|invalid|refused|password|denied' alembic-current.log | cut -c1-300)"
+            exit "$status"
+          fi
 
       - name: Seed first ADMIN
         if: ${{ github.event.inputs.seed_admin == 'true' }}
@@ -134,9 +177,15 @@ jobs:
           INITIAL_ADMIN_PASSWORD: ${{ secrets.INITIAL_ADMIN_PASSWORD }}
           INITIAL_ADMIN_FULL_NAME: ${{ secrets.INITIAL_ADMIN_FULL_NAME }}
         run: |
+          set -o pipefail
           python seed.py \
             --email "${INITIAL_ADMIN_EMAIL:-admin@avaricebank.com}" \
-            --full-name "${INITIAL_ADMIN_FULL_NAME:-System Administrator}"
+            --full-name "${INITIAL_ADMIN_FULL_NAME:-System Administrator}" 2>&1 | tee seed.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Seeding the first ADMIN failed (exit $status): $(grep -m1 -Ei 'error|exception|weak|password|exist' seed.log | cut -c1-300)"
+            exit "$status"
+          fi
 
       - name: Trigger Render deploy
         if: ${{ github.event_name == 'push' || github.event.inputs.deploy == 'true' }}
@@ -144,8 +193,17 @@ jobs:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$HOOK" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL is not set; deploy skipped." >&2
+            echo "::error::RENDER_DEPLOY_HOOK_URL is not set. Render -> your service -> Settings -> Deploy Hook -> Create Deploy Hook, then store the URL as a repository secret."
             exit 1
           fi
-          curl -fsS -X POST "$HOOK"
-          echo "Render deploy triggered."
+          if ! response=$(curl -sS -o hooks-body.txt -w '%{http_code}' -X POST "$HOOK"); then
+            echo "::error::Could not reach the Render deploy hook (network/DNS failure)."
+            exit 1
+          fi
+          if [ "$response" = "200" ] || [ "$response" = "201" ] || [ "$response" = "202" ]; then
+            echo "Render deploy triggered (HTTP $response)."
+          else
+            echo "::error::Render rejected the deploy hook with HTTP $response. Re-create the hook and update RENDER_DEPLOY_HOOK_URL."
+            head -c 300 hooks-body.txt
+            exit 1
+          fi
