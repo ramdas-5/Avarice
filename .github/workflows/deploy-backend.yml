@@ -56,8 +56,70 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
+      # Fail fast with an actionable message instead of a pydantic traceback when
+      # a repository secret was never created (the most common cause of a 20-ish
+      # second failure here).
+      - name: Preflight — verify secrets
+        run: |
+          ok=0
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL_DIRECT is empty. Add the Neon DIRECT (non-pooler) connection string as a repository secret: Settings -> Secrets and variables -> Actions -> New repository secret."
+            ok=1
+          fi
+          if [ -z "$JWT_SECRET_KEY" ]; then
+            echo "::error::JWT_SECRET_KEY is empty. Add the same 64-char secret that the Render service uses."
+            ok=1
+          elif [ "${#JWT_SECRET_KEY}" -lt 32 ]; then
+            echo "::error::JWT_SECRET_KEY is only ${#JWT_SECRET_KEY} characters; production requires at least 32."
+            ok=1
+          fi
+          case "$DATABASE_URL" in
+            *-pooler*)
+              echo "::warning::DATABASE_URL_DIRECT points at Neon's -pooler endpoint. Migrations/DDL through PgBouncer can hang or fail; use the direct host (drop -pooler)."
+              ;;
+          esac
+          if [ "$ok" -ne 0 ]; then exit 1; fi
+          python - <<'PY'
+          from urllib.parse import urlsplit
+          from app.core.config import get_settings
+
+          url = get_settings().database_url
+          parts = urlsplit(url)
+          print(f"Target: {parts.hostname}:{parts.port or 5432}{parts.path} (driver asyncpg)")
+          PY
+
       - name: Install dependencies
         run: pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Check database connectivity
+        run: |
+          python - <<'PY'
+          import asyncio
+          import sys
+
+          from sqlalchemy import text
+
+          from app.db.session import engine
+
+          async def main() -> int:
+              try:
+                  async with asyncio.timeout(45):
+                      async with engine.connect() as conn:
+                          version = (await conn.execute(text("select version()"))).scalar_one()
+              except Exception as exc:  # noqa: BLE001 - diagnostic step
+                  print(
+                      f"::error::Cannot reach Neon: {type(exc).__name__}: {exc}. "
+                      "Check that DATABASE_URL_DIRECT is the full Neon URI (user, password, host), "
+                      "that the database is not suspended, and that your IP allow-list permits GitHub runners."
+                  )
+                  return 1
+              finally:
+                  await engine.dispose()
+              print(f"Connected: {version.split(',')[0]}")
+              return 0
+
+          sys.exit(asyncio.run(main()))
+          PY
 
       - name: Apply migrations
         run: python -m alembic upgrade head

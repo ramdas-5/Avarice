@@ -270,6 +270,23 @@ seeds the admin, then calls the Render deploy hook.
    Render deploy triggered.
    ```
 
+**If the job fails within ~20 seconds**, the log will not show Alembic at all — that is almost always a
+missing repository secret, not a code problem. The workflow starts with a *Preflight — verify secrets* step
+that names the exact secret to add:
+
+```text
+::error::DATABASE_URL_DIRECT is empty. Add the Neon DIRECT (non-pooler) connection string as a
+repository secret: Settings -> Secrets and variables -> Actions -> New repository secret.
+```
+
+Secrets are never available to workflows triggered from a fork, and a secret that was created under
+**Environments** instead of **repository secrets** is invisible here. After adding the missing value,
+re-run with **Re-run all jobs** (input values are remembered).
+
+The step after it, *Check database connectivity*, prints `Connected: PostgreSQL ...` on success and, on
+failure, an `::error::Cannot reach Neon: ...` line that separates bad credentials from an unreachable or
+suspended database.
+
 4. **If the seed step generated the password**, copy it from the job log immediately (Actions logs are
    visible to anyone with repository access; for a private repo that is fine, but store the password in a
    manager and consider rotating it after first login). To avoid printing a password in logs, set the
@@ -530,6 +547,9 @@ python seed.py --email admin@yourdomain.com --reset-password
 | `NETWORK_ERROR` in the UI | wrong `VITE_API_BASE_URL` (e.g. includes `/api/v1`) or instance asleep | Use origin only; wait for the cold start; redeploy after changing the variable |
 | First request after idle times out | free instance waking | Retry; optionally add a keep-alive ping (§8) |
 | `alembic` hangs or fails with DDL errors | pooled (PgBouncer) endpoint used for migrations | Use the direct URL (`DATABASE_URL_DIRECT`) |
+| Actions job fails in ~20 s, exit code 1, no Alembic output | a required secret is missing/empty | Read the *Preflight — verify secrets* step — it names the missing secret (§4) |
+| Actions: `::error::Cannot reach Neon: ...` | bad direct URL, suspended Neon project, or blocked runner IP | Copy the direct URL from Neon again; open the Neon console to confirm the project is awake |
+| Actions: `RENDER_DEPLOY_HOOK_URL is not set; deploy skipped.` | the hook secret was never added | Create the hook (§3.3) and store it as a repository secret |
 | `relation "users" does not exist` on first login | migrations never ran | Run the Actions workflow (§4) or `alembic upgrade head` locally |
 | Login returns 401 right after seeding | seed failed, or different database | Check the Actions log; `alembic current` against the pooled URL |
 | 403 `PASSWORD_CHANGE_REQUIRED` | forced first-login rotation | Call `POST /api/v1/auth/change-password` |
