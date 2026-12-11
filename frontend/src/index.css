@@ -1,0 +1,243 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Avarice 2.O design tokens — source: download.md (design.md).
+ * Components must consume these semantic variables, never raw hex values.
+ */
+@layer base {
+  :root {
+    /* Brand palette */
+    --color-text-primary: #161616;
+    --color-text-secondary: #f3f1ee;
+    --color-text-tertiary: #9a9896;
+    --color-surface-muted: #ffffff;
+    --color-surface-base: #000000;
+    --color-surface-raised: #0b0a0d;
+    --color-accent: #ff5d22;
+    /* Derived AA-safe status tokens; the brand palette defines no status hues. */
+    --color-danger: #b42318;
+    --color-danger-foreground: #ffffff;
+    --color-success: #1a7f37;
+    --color-success-foreground: #ffffff;
+    --color-warning: #9a6700;
+    --color-warning-foreground: #ffffff;
+    --chart-1: var(--color-accent);
+    --chart-2: #1a7f37;
+    --chart-3: #9a6700;
+    --chart-4: #0969da;
+    --chart-5: #8250df;
+
+    /* Typography */
+    --font-family-primary: "Figtree", Arial, sans-serif;
+    --font-size-base: 16px;
+    --font-weight-base: 400;
+    --line-height-base: 24px;
+
+    /* Spacing scale */
+    --space-1: 1px;
+    --space-2: 3px;
+    --space-3: 4px;
+    --space-4: 4.4px;
+    --space-5: 5.4px;
+    --space-6: 8px;
+    --space-7: 10px;
+    --space-8: 11px;
+
+    /* Radius scale */
+    --radius-xs: 8px;
+    --radius-sm: 10px;
+    --radius-md: 11px;
+    --radius-lg: 17px;
+    --radius-xl: 18px;
+    --radius-2xl: 21px;
+    --radius-step7: 22px;
+    --radius-step8: 23px;
+
+    /* Elevation */
+    --shadow-1: rgba(255, 93, 34, 0.35) 0px 10px 30px 0px;
+
+    /* Motion */
+    --motion-instant: 250ms;
+    --motion-fast: 300ms;
+    --motion-normal: 350ms;
+    --motion-slow: 400ms;
+    --motion-slower: 450ms;
+    --motion-step6: 500ms;
+    --motion-step7: 600ms;
+    --motion-step8: 900ms;
+
+    /* shadcn/ui semantic mapping — light theme */
+    --background: var(--color-surface-muted);
+    --foreground: var(--color-text-primary);
+    --card: var(--color-surface-muted);
+    --card-foreground: var(--color-text-primary);
+    --popover: var(--color-surface-muted);
+    --popover-foreground: var(--color-text-primary);
+    --primary: var(--color-text-primary);
+    --primary-foreground: var(--color-text-secondary);
+    --secondary: var(--color-text-secondary);
+    --secondary-foreground: var(--color-text-primary);
+    --muted: var(--color-text-secondary);
+    --muted-foreground: #5f5d5b; /* AA-safe derivative of text.tertiary */
+    --accent: var(--color-accent);
+    --accent-foreground: var(--color-text-primary);
+    --destructive: var(--color-danger);
+    --destructive-foreground: var(--color-danger-foreground);
+    --border: rgba(22, 22, 22, 0.14);
+    --input: rgba(22, 22, 22, 0.18);
+    --ring: var(--color-accent);
+    --success: var(--color-success);
+    --success-foreground: var(--color-success-foreground);
+    --warning: var(--color-warning);
+    --warning-foreground: var(--color-warning-foreground);
+    --radius: var(--radius-md);
+  }
+
+  /* Dark-first theme (the brand surfaces are black/raised black). */
+  .dark {
+    --background: var(--color-surface-base);
+    --foreground: var(--color-text-secondary);
+    --card: var(--color-surface-raised);
+    --card-foreground: var(--color-text-secondary);
+    --popover: var(--color-surface-raised);
+    --popover-foreground: var(--color-text-secondary);
+    --primary: var(--color-accent);
+    --primary-foreground: var(--color-text-primary);
+    --secondary: var(--color-surface-raised);
+    --secondary-foreground: var(--color-text-secondary);
+    --muted: var(--color-surface-raised);
+    --muted-foreground: var(--color-text-tertiary);
+    --accent: var(--color-surface-raised);
+    --accent-foreground: var(--color-text-secondary);
+    --destructive: #ff7b72;
+    --destructive-foreground: var(--color-text-primary);
+    --success: #3fb950;
+    --success-foreground: var(--color-text-primary);
+    --warning: #d29922;
+    --warning-foreground: var(--color-text-primary);
+    --chart-2: #3fb950;
+    --chart-3: #d29922;
+    --chart-4: #58a6ff;
+    --chart-5: #bc8cff;
+    --border: rgba(243, 241, 238, 0.14);
+    --input: rgba(243, 241, 238, 0.18);
+    --ring: var(--color-accent);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply bg-background;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-family: var(--font-family-primary);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-base);
+    line-height: var(--line-height-base);
+    min-height: 100vh;
+  }
+
+  /* WCAG 2.2 AA: always-visible keyboard focus. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-text-primary);
+  }
+}
+
+@layer components {
+  .app-atmosphere {
+    background-image:
+      radial-gradient(
+        ellipse 80% 55% at 15% -10%,
+        rgba(255, 93, 34, 0.16),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 60% 45% at 100% 0%,
+        rgba(255, 93, 34, 0.08),
+        transparent 65%
+      );
+    background-attachment: fixed;
+  }
+
+  .surface-grid {
+    background-image:
+      linear-gradient(rgba(243, 241, 238, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(243, 241, 238, 0.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: linear-gradient(to bottom, black, transparent 85%);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(243, 241, 238, 0.22) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgba(243, 241, 238, 0.22);
+    border-radius: var(--radius-xs);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(243, 241, 238, 0.06) 25%,
+    rgba(243, 241, 238, 0.12) 50%,
+    rgba(243, 241, 238, 0.06) 75%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.6s infinite linear;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dialog-panel {
+  animation: dialog-in var(--motion-normal) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,519 @@
+import type {
+  Account,
+  AccountLookup,
+  AccountStatus,
+  AccountType,
+  AuditLog,
+  BankSettings,
+  DashboardSummary,
+  KycStatus,
+  MessageResponse,
+  Page,
+  PasswordResetResponse,
+  Role,
+  TokenResponse,
+  Transaction,
+  TransactionStatus,
+  TransactionType,
+  UserProvisionResponse,
+  UserPublic,
+} from "@/lib/types";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000"
+).replace(/\/+$/, "");
+const API_PREFIX = "/api/v1";
+
+/** In-memory access token. The refresh token stays in an HttpOnly cookie. */
+let accessToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
+let refreshInFlight: Promise<TokenResponse | null> | null = null;
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function describeApiError(error: ApiError): string {
+  if (Array.isArray(error.details)) {
+    const messages = error.details
+      .map((detail) => {
+        if (detail && typeof detail === "object" && "message" in detail) {
+          return String((detail as { message: unknown }).message).replace(
+            /^value error,\s*/i,
+            "",
+          );
+        }
+        return null;
+      })
+      .filter((message): message is string => Boolean(message));
+    if (messages.length > 0) return messages.join(" ");
+  }
+  return error.message;
+}
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+function buildQuery(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let code = `HTTP_${response.status}`;
+  let message = response.statusText || "The request failed.";
+  let details: unknown;
+
+  try {
+    const body = (await response.json()) as {
+      error?: { code?: string; message?: string; details?: unknown };
+      detail?: string | unknown;
+    };
+    if (body.error) {
+      code = body.error.code ?? code;
+      message = body.error.message ?? message;
+      details = body.error.details;
+    } else if (typeof body.detail === "string") {
+      message = body.detail;
+    } else if (body.detail) {
+      message = "The request payload is invalid.";
+      details = body.detail;
+    }
+  } catch {
+    // Non-JSON response; keep status-derived defaults.
+  }
+
+  return new ApiError(response.status, code, message, details);
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { retry?: boolean } = {},
+): Promise<T> {
+  const { retry = true } = options;
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "NETWORK_ERROR",
+      "Cannot reach the API. Check that the backend is running and VITE_API_BASE_URL is correct.",
+    );
+  }
+
+  if (
+    response.status === 401 &&
+    retry &&
+    !path.startsWith("/auth/login") &&
+    !path.startsWith("/auth/refresh")
+  ) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      return request<T>(path, init, { retry: false });
+    }
+    accessToken = null;
+    unauthorizedHandler?.();
+  }
+
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Rotate the refresh cookie and restore the in-memory access token. */
+export async function refreshSession(): Promise<TokenResponse | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_PREFIX}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        accessToken = null;
+        return null;
+      }
+      const data = (await response.json()) as TokenResponse;
+      accessToken = data.access_token;
+      return data;
+    } catch {
+      accessToken = null;
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+export const authApi = {
+  async login(email: string, password: string): Promise<TokenResponse> {
+    const data = await request<TokenResponse>(
+      "/auth/login",
+      { method: "POST", body: JSON.stringify({ email, password }) },
+      { retry: false },
+    );
+    accessToken = data.access_token;
+    return data;
+  },
+
+  async logout(allSessions = false): Promise<void> {
+    try {
+      await request<MessageResponse>(
+        `/auth/logout${allSessions ? "?all_sessions=true" : ""}`,
+        { method: "POST" },
+        { retry: false },
+      );
+    } finally {
+      accessToken = null;
+    }
+  },
+
+  me(): Promise<UserPublic> {
+    return request<UserPublic>("/auth/me");
+  },
+
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<TokenResponse> {
+    return request<TokenResponse>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    }).then((data) => {
+      accessToken = data.access_token;
+      return data;
+    });
+  },
+
+  updateProfile(payload: {
+    full_name?: string;
+    phone?: string | null;
+  }): Promise<UserPublic> {
+    return request<UserPublic>("/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+export interface UserListParams {
+  page?: number;
+  page_size?: number;
+  role?: Role;
+  is_active?: boolean;
+  kyc_status?: KycStatus;
+  q?: string;
+}
+
+export const usersApi = {
+  list(params: UserListParams = {}): Promise<Page<UserPublic>> {
+    return request<Page<UserPublic>>(`/users${buildQuery(params)}`);
+  },
+
+  get(id: string): Promise<UserPublic> {
+    return request<UserPublic>(`/users/${id}`);
+  },
+
+  create(payload: {
+    email: string;
+    full_name: string;
+    phone?: string | null;
+    role: Role;
+    temporary_password?: string;
+  }): Promise<UserProvisionResponse> {
+    return request<UserProvisionResponse>("/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    id: string,
+    payload: {
+      full_name?: string;
+      phone?: string | null;
+      role?: Role;
+      is_active?: boolean;
+    },
+  ): Promise<UserPublic> {
+    return request<UserPublic>(`/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetPassword(id: string): Promise<PasswordResetResponse> {
+    return request<PasswordResetResponse>(`/users/${id}/reset-password`, {
+      method: "POST",
+    });
+  },
+
+  updateKyc(
+    id: string,
+    status: KycStatus,
+    note?: string,
+  ): Promise<UserPublic> {
+    return request<UserPublic>(`/users/${id}/kyc`, {
+      method: "POST",
+      body: JSON.stringify({ status, note }),
+    });
+  },
+
+  forceLogout(id: string): Promise<MessageResponse> {
+    return request<MessageResponse>(`/users/${id}/force-logout`, {
+      method: "POST",
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+export interface AccountListParams {
+  page?: number;
+  page_size?: number;
+  status?: AccountStatus;
+  account_type?: AccountType;
+  user_id?: string;
+  q?: string;
+}
+
+export const accountsApi = {
+  list(params: AccountListParams = {}): Promise<Page<Account>> {
+    return request<Page<Account>>(`/accounts${buildQuery(params)}`);
+  },
+
+  get(id: string): Promise<Account> {
+    return request<Account>(`/accounts/${id}`);
+  },
+
+  lookup(accountNumber: string): Promise<AccountLookup> {
+    return request<AccountLookup>(
+      `/accounts/lookup${buildQuery({ account_number: accountNumber })}`,
+      {},
+      { retry: false },
+    );
+  },
+
+  create(payload: {
+    user_id: string;
+    account_type: AccountType;
+    currency?: string;
+    daily_transfer_limit?: string;
+  }): Promise<Account> {
+    return request<Account>("/accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    id: string,
+    payload: { status?: AccountStatus; daily_transfer_limit?: string },
+  ): Promise<Account> {
+    return request<Account>(`/accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Transactions
+// ---------------------------------------------------------------------------
+export interface TransactionListParams {
+  page?: number;
+  page_size?: number;
+  type?: TransactionType;
+  status?: TransactionStatus;
+  account_id?: string;
+  q?: string;
+}
+
+export const transactionsApi = {
+  list(params: TransactionListParams = {}): Promise<Page<Transaction>> {
+    return request<Page<Transaction>>(`/transactions${buildQuery(params)}`);
+  },
+
+  get(id: string): Promise<Transaction> {
+    return request<Transaction>(`/transactions/${id}`);
+  },
+
+  deposit(payload: {
+    account_id: string;
+    amount: string;
+    description?: string;
+    idempotency_key?: string;
+  }): Promise<Transaction> {
+    return request<Transaction>("/transactions/deposit", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  requestDeposit(payload: {
+    account_id: string;
+    amount: string;
+    description?: string;
+    idempotency_key?: string;
+  }): Promise<Transaction> {
+    return request<Transaction>("/transactions/requests/deposit", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  requestWithdrawal(payload: {
+    account_id: string;
+    amount: string;
+    description?: string;
+    idempotency_key?: string;
+  }): Promise<Transaction> {
+    return request<Transaction>("/transactions/requests/withdrawal", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  withdraw(payload: {
+    account_id: string;
+    amount: string;
+    description?: string;
+    idempotency_key?: string;
+  }): Promise<Transaction> {
+    return request<Transaction>("/transactions/withdraw", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  transfer(payload: {
+    from_account_id: string;
+    to_account_id: string;
+    amount: string;
+    description?: string;
+    idempotency_key?: string;
+  }): Promise<Transaction> {
+    return request<Transaction>("/transactions/transfer", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  approve(id: string): Promise<Transaction> {
+    return request<Transaction>(`/transactions/${id}/approve`, {
+      method: "POST",
+    });
+  },
+
+  reject(id: string, reason: string): Promise<Transaction> {
+    return request<Transaction>(`/transactions/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  reverse(id: string, reason: string): Promise<Transaction> {
+    return request<Transaction>(`/transactions/${id}/reverse`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Analytics, audit, settings
+// ---------------------------------------------------------------------------
+export const analyticsApi = {
+  dashboard(days = 14): Promise<DashboardSummary> {
+    return request<DashboardSummary>(`/analytics/dashboard${buildQuery({ days })}`);
+  },
+};
+
+export interface AuditListParams {
+  page?: number;
+  page_size?: number;
+  action?: string;
+  actor_id?: string;
+  actor_role?: Role;
+  target_type?: string;
+  q?: string;
+}
+
+export const auditApi = {
+  list(params: AuditListParams = {}): Promise<Page<AuditLog>> {
+    return request<Page<AuditLog>>(`/audit-logs${buildQuery(params)}`);
+  },
+};
+
+export const settingsApi = {
+  get(): Promise<BankSettings> {
+    return request<BankSettings>("/settings");
+  },
+
+  update(payload: Partial<BankSettings>): Promise<BankSettings> {
+    return request<BankSettings>("/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export { API_BASE_URL };

@@ -1,0 +1,313 @@
+import { useEffect, useState } from "react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ClipboardCheck,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  UserRound,
+  Users,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+
+import { Brand, BrandFooter } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/contexts/ToastContext";
+import type { Role } from "@/lib/types";
+import { cn, humanize, initials } from "@/lib/utils";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  roles: Role[];
+}
+
+const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: "Overview",
+    items: [
+      {
+        to: "/dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+    ],
+  },
+  {
+    label: "Banking",
+    items: [
+      {
+        to: "/accounts",
+        label: "Accounts",
+        icon: Wallet,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/transactions",
+        label: "Transactions",
+        icon: ArrowLeftRight,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      {
+        to: "/approvals",
+        label: "Approvals",
+        icon: ClipboardCheck,
+        roles: ["ADMIN", "MANAGER", "STAFF"],
+      },
+      {
+        to: "/users",
+        label: "People",
+        icon: Users,
+        roles: ["ADMIN", "MANAGER", "STAFF"],
+      },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      {
+        to: "/audit",
+        label: "Audit log",
+        icon: ScrollText,
+        roles: ["ADMIN"],
+      },
+      {
+        to: "/settings",
+        label: "Bank settings",
+        icon: Settings,
+        roles: ["ADMIN"],
+      },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      {
+        to: "/profile",
+        label: "My profile",
+        icon: UserRound,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+    ],
+  },
+];
+
+export default function AppLayout() {
+  const { user, logout } = useAuth();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [navigate]);
+
+  useEffect(() => {
+    function handleResize() {
+      if (window.innerWidth >= 1024) setMobileOpen(false);
+    }
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  if (!user) return null;
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch {
+      toast({ title: "Signed out locally", description: "The server could not be reached.", variant: "warning" });
+      navigate("/login", { replace: true });
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const sections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => item.roles.includes(user.role)),
+  })).filter((section) => section.items.length > 0);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-md focus:bg-brand-accent focus:px-space-8 focus:py-space-6 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 app-atmosphere"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 surface-grid opacity-60"
+      />
+
+      {/* Mobile top bar */}
+      <div className="sticky top-0 z-40 flex items-center justify-between gap-space-6 border-b border-border bg-background/85 px-4 py-space-7 backdrop-blur lg:hidden">
+        <Brand />
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setMobileOpen((open) => !open)}
+        >
+          {mobileOpen ? <X aria-hidden="true" className="size-4" /> : <Menu aria-hidden="true" className="size-4" />}
+        </Button>
+      </div>
+
+      {mobileOpen ? (
+        <button
+          type="button"
+          aria-label="Close navigation overlay"
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+        />
+      ) : null}
+
+      <div className="relative z-10 mx-auto flex w-full max-w-[1600px]">
+        <aside
+          id="app-sidebar"
+          className={cn(
+            "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-background/95 backdrop-blur transition-transform duration-normal lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+            mobileOpen ? "translate-x-0" : "-translate-x-full",
+          )}
+        >
+          <div className="flex items-center justify-between border-b border-border px-4 py-space-8">
+            <Brand />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="lg:hidden"
+              aria-label="Close navigation"
+              onClick={() => setMobileOpen(false)}
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+
+          <nav aria-label="Primary" className="scrollbar-thin flex-1 overflow-y-auto px-3 py-space-8">
+            <div className="flex flex-col gap-space-8">
+              {sections.map((section) => (
+                <div key={section.label} className="flex flex-col gap-space-3">
+                  <p className="px-space-6 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-tertiary/70">
+                    {section.label}
+                  </p>
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={({ isActive }) =>
+                          cn(
+                            "group flex items-center gap-space-6 rounded-md border border-transparent px-space-6 py-space-6 text-sm font-medium text-ink-tertiary transition-colors duration-fast",
+                            "hover:bg-surface-muted/[0.04] hover:text-ink-secondary",
+                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            isActive &&
+                              "border-brand-accent/25 bg-brand-accent/[0.08] text-ink-secondary",
+                          )
+                        }
+                      >
+                        {({ isActive }) => (
+                          <>
+                            <Icon
+                              aria-hidden="true"
+                              className={cn("size-4", isActive ? "text-brand-accent" : "text-ink-tertiary")}
+                            />
+                            <span className="flex-1">{item.label}</span>
+                            {isActive ? (
+                              <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-accent" />
+                            ) : null}
+                          </>
+                        )}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </nav>
+
+          <div className="border-t border-border p-3">
+            <div className="flex items-center gap-space-6 rounded-md border border-border bg-surface-raised p-space-6">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-brand-accent/15 text-xs font-bold text-brand-accent"
+              >
+                {initials(user.full_name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink-secondary">{user.full_name}</p>
+                <p className="flex items-center gap-space-3 truncate text-[10px] uppercase tracking-[0.12em] text-ink-tertiary">
+                  <ShieldCheck aria-hidden="true" className="size-3 text-brand-accent" />
+                  {humanize(user.role)}
+                </p>
+              </div>
+              <div className="relative">
+                <details className="group">
+                  <summary
+                    className="flex cursor-pointer list-none items-center rounded-sm p-space-3 text-ink-tertiary transition-colors duration-fast hover:bg-surface-muted/10 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                    aria-label="Account menu"
+                  >
+                    <ChevronDown aria-hidden="true" className="size-4" />
+                  </summary>
+                  <div className="absolute bottom-full right-0 mb-space-3 w-48 rounded-md border border-border bg-surface-raised p-space-3 shadow-1">
+                    <NavLink
+                      to="/profile"
+                      className="flex items-center gap-space-6 rounded-sm px-space-6 py-space-5 text-sm text-ink-secondary transition-colors duration-fast hover:bg-surface-muted/5"
+                    >
+                      <UserRound aria-hidden="true" className="size-4" />
+                      My profile
+                    </NavLink>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      disabled={loggingOut}
+                      className="flex w-full items-center gap-space-6 rounded-sm px-space-6 py-space-5 text-left text-sm text-destructive transition-colors duration-fast hover:bg-destructive/10 disabled:opacity-50"
+                    >
+                      <LogOut aria-hidden="true" className="size-4" />
+                      {loggingOut ? "Signing out…" : "Sign out"}
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <div className="mt-space-6 px-space-3">
+              <BrandFooter />
+            </div>
+          </div>
+        </aside>
+
+        <main id="main-content" className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
