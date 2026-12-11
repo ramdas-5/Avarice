@@ -36,6 +36,14 @@ function resolveApiBaseUrl(raw: string | undefined): string {
   let value = raw.trim();
   if (!value) return "";
 
+  // Dashboards often receive rich-text pastes rather than a bare value:
+  // "[https://api.onrender.com](https://api.onrender.com)", "<https://api>",
+  // or quoted/braced variants. Keep the first real URL and drop the wrapping.
+  const absolute = value.match(/https?:\/\/[^\s)\]"'<>]+/i);
+  if (absolute) {
+    return absolute[0].replace(/\/+$/, "");
+  }
+
   value = value.replace(/^\/+/, ""); // "/https://host" -> "https://host"
   value = value.replace(/^(https?):\/*/i, "$1://"); // "https:/host" -> "https://host"
   if (!/^https?:\/\//i.test(value)) {
