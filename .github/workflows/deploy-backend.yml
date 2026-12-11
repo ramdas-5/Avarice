@@ -203,9 +203,13 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
+          # A missing hook must not fail a run that already migrated and seeded
+          # the database: the schema is up to date either way, and Render can be
+          # deployed from its dashboard. Warn (visible in Annotations) and skip.
           if [ -z "$HOOK" ]; then
-            echo "::error::RENDER_DEPLOY_HOOK_URL is not set. Render -> your service -> Settings -> Deploy Hook -> Create Deploy Hook, then store the URL as a repository secret."
-            exit 1
+            echo "::warning::RENDER_DEPLOY_HOOK_URL is not set; deploy skipped. Render -> your service -> Settings -> Deploy Hook -> Create Deploy Hook, then store the URL as a repository secret."
+            echo "Render deploy skipped (no hook configured). Migrations and seeding succeeded."
+            exit 0
           fi
           if ! response=$(curl -sS -o hooks-body.txt -w '%{http_code}' -X POST "$HOOK"); then
             echo "::error::Could not reach the Render deploy hook (network/DNS failure)."
