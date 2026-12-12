@@ -259,7 +259,7 @@ function StaffDashboard() {
               icon={ClipboardCheck}
               label="Pending approvals"
               value={String(data.transactions.pending_approvals)}
-              hint="High-value items awaiting manager review"
+              hint="Transaction approvals awaiting a decision"
               tone={data.transactions.pending_approvals > 0 ? "warning" : "default"}
             />
             <StatCard

@@ -7,6 +7,8 @@ import type {
   BankSettings,
   DashboardSummary,
   KycStatus,
+  Loan,
+  LoanStatus,
   MessageResponse,
   Page,
   PasswordResetResponse,
@@ -506,6 +508,54 @@ export const transactionsApi = {
       method: "POST",
       body: JSON.stringify({ reason }),
     });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Loans
+// ---------------------------------------------------------------------------
+export interface LoanListParams {
+  page?: number;
+  page_size?: number;
+  status?: LoanStatus;
+  user_id?: string;
+  q?: string;
+}
+
+export const loansApi = {
+  list(params: LoanListParams = {}): Promise<Page<Loan>> {
+    return request<Page<Loan>>(`/loans${buildQuery(params)}`);
+  },
+
+  get(id: string): Promise<Loan> {
+    return request<Loan>(`/loans/${id}`);
+  },
+
+  apply(payload: {
+    account_id: string;
+    amount: string;
+    term_months: number;
+    purpose: string;
+  }): Promise<Loan> {
+    return request<Loan>("/loans", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  decide(
+    id: string,
+    action: "APPROVE" | "REJECT",
+    note?: string,
+  ): Promise<Loan> {
+    return request<Loan>(`/loans/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ action, note }),
+    });
+  },
+
+  cancel(id: string): Promise<Loan> {
+    return request<Loan>(`/loans/${id}/cancel`, { method: "POST" });
   },
 };
 

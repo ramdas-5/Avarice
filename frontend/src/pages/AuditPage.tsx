@@ -196,6 +196,7 @@ export default function AuditPage() {
           <option value="">All targets</option>
           <option value="user">Users</option>
           <option value="account">Accounts</option>
+          <option value="loan">Loans</option>
           <option value="transaction">Transactions</option>
           <option value="system">System</option>
         </Select>

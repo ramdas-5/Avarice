@@ -6,6 +6,13 @@ export type AccountType = "SAVINGS" | "CHECKING";
 export type AccountStatus = "ACTIVE" | "FROZEN" | "CLOSED";
 export type TransactionType = "DEPOSIT" | "WITHDRAWAL" | "TRANSFER";
 export type TransactionStatus = "PENDING" | "COMPLETED" | "FAILED" | "REVERSED";
+export type LoanStatus =
+  | "SUBMITTED"
+  | "STAFF_APPROVED"
+  | "MANAGER_APPROVED"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED";
 
 export interface UserSummary {
   id: string;
@@ -91,6 +98,45 @@ export interface Transaction {
   to_account: AccountRef | null;
   initiated_by: UserRef | null;
   approved_by: UserRef | null;
+}
+
+export interface Loan {
+  id: string;
+  reference_id: string;
+  user_id: string;
+  account_id: string;
+  amount: string;
+  term_months: number;
+  annual_interest_rate: string;
+  monthly_payment: string;
+  purpose: string;
+  status: LoanStatus;
+  created_at: string;
+  updated_at: string;
+
+  staff_approved_by_id: string | null;
+  staff_decided_at: string | null;
+  staff_note: string | null;
+  manager_approved_by_id: string | null;
+  manager_decided_at: string | null;
+  manager_note: string | null;
+  admin_approved_by_id: string | null;
+  admin_decided_at: string | null;
+  admin_note: string | null;
+
+  rejected_by_id: string | null;
+  rejected_at: string | null;
+  rejection_reason: string | null;
+
+  disbursed_at: string | null;
+  disbursement_transaction_id: string | null;
+
+  user: UserRef | null;
+  account: AccountRef | null;
+  staff_approved_by: UserRef | null;
+  manager_approved_by: UserRef | null;
+  admin_approved_by: UserRef | null;
+  rejected_by: UserRef | null;
 }
 
 export interface AccountTotals {

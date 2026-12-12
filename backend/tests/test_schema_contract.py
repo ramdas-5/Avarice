@@ -11,10 +11,11 @@ from decimal import Decimal
 from sqlalchemy import CheckConstraint, Float, Numeric, UniqueConstraint
 
 from app.db.base import Base
-from app.models import AuditLog, BankAccount, Transaction, User
+from app.models import AuditLog, BankAccount, Loan, Transaction, User
 from app.models.enums import (
     AccountStatus,
     AccountType,
+    LoanStatus,
     TransactionStatus,
     TransactionType,
     UserRole,
@@ -23,6 +24,7 @@ from app.models.enums import (
 MONEY_COLUMNS: dict[str, tuple[str, ...]] = {
     "bank_accounts": ("balance", "daily_transfer_limit"),
     "transactions": ("amount",),
+    "loans": ("amount", "monthly_payment"),
 }
 
 
@@ -34,6 +36,7 @@ def test_expected_tables_exist() -> None:
         "audit_logs",
         "refresh_tokens",
         "system_settings",
+        "loans",
     }
 
 
@@ -53,6 +56,10 @@ def test_money_uses_numeric_18_4_not_float() -> None:
 
     assert isinstance(BankAccount.__table__.c.balance.type, Numeric)
     assert isinstance(Transaction.__table__.c.amount.type, Numeric)
+    assert isinstance(Loan.__table__.c.amount.type, Numeric)
+    rate_type = Loan.__table__.c.annual_interest_rate.type
+    assert isinstance(rate_type, Numeric)
+    assert (rate_type.precision, rate_type.scale) == (7, 4)
 
 
 def test_money_defaults_are_decimal() -> None:
@@ -94,6 +101,14 @@ def test_decision_enums_match_rbac_spec() -> None:
         "COMPLETED",
         "FAILED",
         "REVERSED",
+    }
+    assert {status.value for status in LoanStatus} == {
+        "SUBMITTED",
+        "STAFF_APPROVED",
+        "MANAGER_APPROVED",
+        "APPROVED",
+        "REJECTED",
+        "CANCELLED",
     }
 
 

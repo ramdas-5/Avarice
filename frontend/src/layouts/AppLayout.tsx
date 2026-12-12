@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeftRight,
+  Banknote,
   ChevronDown,
   ClipboardCheck,
   LayoutDashboard,
@@ -56,6 +57,12 @@ const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
         to: "/transactions",
         label: "Transactions",
         icon: ArrowLeftRight,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/loans",
+        label: "Loans",
+        icon: Banknote,
         roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
       },
     ],

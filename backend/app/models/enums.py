@@ -44,6 +44,22 @@ class KycStatus(enum.StrEnum):
     REJECTED = "REJECTED"
 
 
+class LoanStatus(enum.StrEnum):
+    """Sequential review chain: STAFF -> MANAGER -> ADMIN.
+
+    ``SUBMITTED``, ``STAFF_APPROVED`` and ``MANAGER_APPROVED`` are the pending
+    states; each maps to the role that must decide next. ``APPROVED`` means the
+    loan was disbursed to the applicant's account.
+    """
+
+    SUBMITTED = "SUBMITTED"
+    STAFF_APPROVED = "STAFF_APPROVED"
+    MANAGER_APPROVED = "MANAGER_APPROVED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
 def _values(enum_cls: type[enum.Enum]) -> list[str]:
     """Persist `.value` (not `.name`) strings in native Postgres enums."""
 
@@ -86,6 +102,12 @@ KYC_STATUS_ENUM = SAEnum(
     values_callable=_values,
     validate_strings=True,
 )
+LOAN_STATUS_ENUM = SAEnum(
+    LoanStatus,
+    name="loan_status",
+    values_callable=_values,
+    validate_strings=True,
+)
 
 __all__ = [
     "UserRole",
@@ -94,10 +116,12 @@ __all__ = [
     "TransactionType",
     "TransactionStatus",
     "KycStatus",
+    "LoanStatus",
     "USER_ROLE_ENUM",
     "ACCOUNT_TYPE_ENUM",
     "ACCOUNT_STATUS_ENUM",
     "TRANSACTION_TYPE_ENUM",
     "TRANSACTION_STATUS_ENUM",
     "KYC_STATUS_ENUM",
+    "LOAN_STATUS_ENUM",
 ]

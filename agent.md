@@ -36,7 +36,8 @@ Strict seniority: `ADMIN` > `MANAGER` > `STAFF` > `CONSUMER`. An approver must b
 3. `STAFF` (Bank Teller / Operations)
    * Cannot create user accounts.
    * Can process over-the-counter cash deposits/withdrawals for `CONSUMER` accounts (subject to manager approval thresholds).
-   * Decides consumer deposit and withdrawal requests; cannot decide transfers, staff items, or their own entries.
+   * Decides consumer deposit and withdrawal requests; reviews consumer loan applications at the first stage.
+   * Cannot decide transfers, staff items, or their own entries.
    * Can view `CONSUMER` profiles and transaction histories for support, but cannot alter system settings or delete audit trails.
 4. `CONSUMER` (End Customer)
    * Self-service dashboard only.

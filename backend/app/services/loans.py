@@ -1,0 +1,388 @@
+"""Loan application workflow: apply, sequential review, disbursement, cancel.
+
+Decision chain (strictly sequential):
+
+* ``SUBMITTED``        -> STAFF review
+* ``STAFF_APPROVED``   -> MANAGER review
+* ``MANAGER_APPROVED`` -> ADMIN review (final; disburses the principal)
+
+Only the final ADMIN approval mutates money, and it does so through the ledger
+service so the balance change and its immutable entry commit together.
+"""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from app.core.errors import AppError
+from app.models import (
+    AccountStatus,
+    BankAccount,
+    KycStatus,
+    Loan,
+    LoanStatus,
+    User,
+    UserRole,
+)
+from app.schemas.loan import LoanApplyRequest
+from app.services import ledger
+from app.services.audit import log_action
+from app.services.bank_settings import get_bank_settings
+
+CENT = Decimal("0.0001")
+
+MIN_AMOUNT = Decimal("100.0000")
+MAX_AMOUNT = Decimal("1000000.0000")
+MIN_TERM_MONTHS = 6
+MAX_TERM_MONTHS = 120
+
+# Pending statuses, in review order, mapped to the role that must decide next.
+STAGE_REQUIREMENT: dict[LoanStatus, UserRole] = {
+    LoanStatus.SUBMITTED: UserRole.STAFF,
+    LoanStatus.STAFF_APPROVED: UserRole.MANAGER,
+    LoanStatus.MANAGER_APPROVED: UserRole.ADMIN,
+}
+PENDING_STATUSES = tuple(STAGE_REQUIREMENT)
+
+LOAN_OPTIONS = (
+    joinedload(Loan.user),
+    joinedload(Loan.account),
+    joinedload(Loan.staff_approved_by),
+    joinedload(Loan.manager_approved_by),
+    joinedload(Loan.admin_approved_by),
+    joinedload(Loan.rejected_by),
+)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _money(value: Decimal) -> Decimal:
+    return value.quantize(CENT)
+
+
+def generate_loan_reference() -> str:
+    stamp = _now().strftime("%Y%m%d%H%M%S")
+    return f"LN{stamp}{secrets.token_hex(3).upper()}"
+
+
+def calculate_monthly_payment(
+    amount: Decimal, annual_rate: Decimal, term_months: int
+) -> Decimal:
+    """Standard amortizing payment, rounded to the ledger's 4 dp."""
+
+    if term_months <= 0:
+        raise ValueError("term_months must be positive.")
+    monthly_rate = annual_rate / Decimal(12)
+    if monthly_rate == 0:
+        payment = amount / Decimal(term_months)
+    else:
+        growth = (Decimal(1) + monthly_rate) ** term_months
+        payment = amount * monthly_rate * growth / (growth - Decimal(1))
+    return payment.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def loan_visibility_clause(actor: User):  # type: ignore[no-untyped-def]
+    if actor.role in {UserRole.ADMIN, UserRole.MANAGER}:
+        return None
+    if actor.role == UserRole.STAFF:
+        consumer_ids = select(User.id).where(User.role == UserRole.CONSUMER)
+        return Loan.user_id.in_(consumer_ids)
+    return Loan.user_id == actor.id
+
+
+def assert_can_decide(actor: User, loan: Loan) -> UserRole:
+    """Return the stage the actor is deciding, or raise ``AppError``.
+
+    The chain is sequential: each status only accepts the matching role.
+    ADMIN is the superuser and may act on any pending stage.
+    """
+
+    required = STAGE_REQUIREMENT.get(loan.status)
+    if required is None:
+        raise AppError(
+            409,
+            "LOAN_NOT_PENDING",
+            f"Only pending loans can be decided (current: {loan.status.value}).",
+        )
+    if actor.role == UserRole.ADMIN:
+        return required
+    if actor.role == required:
+        return required
+    raise AppError(
+        403,
+        "FORBIDDEN",
+        f"This application is waiting for {required.value.lower()} review.",
+    )
+
+
+async def load_loan(
+    session: AsyncSession, loan_id: uuid.UUID, *, lock: bool = False
+) -> Loan:
+    stmt = (
+        select(Loan)
+        .where(Loan.id == loan_id)
+        .options(*LOAN_OPTIONS)
+        .execution_options(populate_existing=True)
+    )
+    if lock:
+        stmt = stmt.with_for_update(of=Loan)
+    loan = await session.scalar(stmt)
+    if loan is None:
+        raise AppError(404, "LOAN_NOT_FOUND", "Loan application was not found.")
+    return loan
+
+
+async def apply_for_loan(
+    session: AsyncSession,
+    *,
+    actor: User,
+    payload: LoanApplyRequest,
+    ip_address: str | None,
+) -> Loan:
+    if actor.role != UserRole.CONSUMER:
+        raise AppError(403, "FORBIDDEN", "Only consumers can apply for a loan.")
+
+    if actor.kyc_status != KycStatus.VERIFIED:
+        raise AppError(
+            403,
+            "KYC_REQUIRED",
+            "Complete KYC verification before applying for a loan.",
+        )
+
+    settings = await get_bank_settings(session)
+    if settings.system_frozen:
+        raise AppError(
+            423,
+            "SYSTEM_FROZEN",
+            "New financial activity is temporarily disabled.",
+        )
+
+    amount = _money(payload.amount)
+    if amount < MIN_AMOUNT or amount > MAX_AMOUNT:
+        raise AppError(
+            400,
+            "LOAN_AMOUNT_OUT_OF_RANGE",
+            (
+                "The requested amount is outside the allowed range "
+                f"({MIN_AMOUNT} - {MAX_AMOUNT})."
+            ),
+        )
+    if not MIN_TERM_MONTHS <= payload.term_months <= MAX_TERM_MONTHS:
+        raise AppError(
+            400,
+            "LOAN_TERM_OUT_OF_RANGE",
+            f"Choose a term between {MIN_TERM_MONTHS} and {MAX_TERM_MONTHS} months.",
+        )
+
+    account = await session.get(BankAccount, payload.account_id)
+    if account is None or account.user_id != actor.id:
+        raise AppError(
+            403,
+            "FORBIDDEN",
+            "You can only receive a loan into your own account.",
+        )
+    if account.status != AccountStatus.ACTIVE:
+        raise AppError(
+            409,
+            "ACCOUNT_NOT_ACTIVE",
+            "The selected account is not active.",
+        )
+
+    pending = await session.scalar(
+        select(Loan.id).where(
+            Loan.user_id == actor.id,
+            Loan.status.in_(PENDING_STATUSES),
+        )
+    )
+    if pending is not None:
+        raise AppError(
+            409,
+            "LOAN_ALREADY_PENDING",
+            "You already have a loan application under review.",
+        )
+
+    rate = _money(settings.interest_rate)
+    loan = Loan(
+        reference_id=generate_loan_reference(),
+        user_id=actor.id,
+        account_id=account.id,
+        amount=amount,
+        term_months=payload.term_months,
+        annual_interest_rate=rate,
+        monthly_payment=calculate_monthly_payment(amount, rate, payload.term_months),
+        purpose=payload.purpose.strip(),
+        status=LoanStatus.SUBMITTED,
+    )
+    session.add(loan)
+    await session.flush()
+
+    await log_action(
+        session,
+        actor_id=actor.id,
+        action="LOAN_SUBMITTED",
+        target_type="loan",
+        target_id=str(loan.id),
+        metadata={
+            "reference_id": loan.reference_id,
+            "amount": format(loan.amount, "f"),
+            "term_months": loan.term_months,
+            "annual_interest_rate": format(loan.annual_interest_rate, "f"),
+            "account_id": str(account.id),
+        },
+        ip_address=ip_address,
+    )
+    await session.commit()
+    return await load_loan(session, loan.id)
+
+
+async def decide_loan(
+    session: AsyncSession,
+    *,
+    actor: User,
+    loan_id: uuid.UUID,
+    action: str,
+    note: str | None,
+    ip_address: str | None,
+) -> Loan:
+    loan = await load_loan(session, loan_id, lock=True)
+    stage = assert_can_decide(actor, loan)
+
+    normalized = action.strip().upper()
+    if normalized == "REJECT":
+        reason = (note or "").strip()
+        if len(reason) < 3:
+            raise AppError(
+                422,
+                "REJECTION_REASON_REQUIRED",
+                "Provide a reason of at least 3 characters when rejecting a loan.",
+            )
+        loan.status = LoanStatus.REJECTED
+        loan.rejected_by_id = actor.id
+        loan.rejected_at = _now()
+        loan.rejection_reason = reason
+        await log_action(
+            session,
+            actor_id=actor.id,
+            action="LOAN_REJECTED",
+            target_type="loan",
+            target_id=str(loan.id),
+            metadata={
+                "reference_id": loan.reference_id,
+                "stage": stage.value,
+                "reason": reason,
+            },
+            ip_address=ip_address,
+        )
+        await session.commit()
+        return await load_loan(session, loan.id)
+
+    if normalized != "APPROVE":
+        raise AppError(400, "INVALID_ACTION", "Decision must be APPROVE or REJECT.")
+
+    now = _now()
+    clean_note = (note or "").strip() or None
+
+    if stage == UserRole.STAFF:
+        loan.staff_approved_by_id = actor.id
+        loan.staff_decided_at = now
+        loan.staff_note = clean_note
+        loan.status = LoanStatus.STAFF_APPROVED
+        action_name = "LOAN_STAFF_APPROVED"
+        metadata = {"reference_id": loan.reference_id, "stage": stage.value}
+    elif stage == UserRole.MANAGER:
+        loan.manager_approved_by_id = actor.id
+        loan.manager_decided_at = now
+        loan.manager_note = clean_note
+        loan.status = LoanStatus.MANAGER_APPROVED
+        action_name = "LOAN_MANAGER_APPROVED"
+        metadata = {"reference_id": loan.reference_id, "stage": stage.value}
+    else:
+        settings = await get_bank_settings(session)
+        if settings.system_frozen:
+            raise AppError(
+                423,
+                "SYSTEM_FROZEN",
+                "New financial activity is temporarily disabled.",
+            )
+
+        account = await session.get(BankAccount, loan.account_id)
+        if account is None or account.user_id != loan.user_id:
+            raise AppError(
+                409,
+                "LOAN_ACCOUNT_INVALID",
+                "The disbursement account no longer belongs to the applicant.",
+            )
+
+        transaction = await ledger.create_loan_disbursement(
+            session,
+            actor=actor,
+            account_id=loan.account_id,
+            amount=loan.amount,
+            loan_reference=loan.reference_id,
+            ip_address=ip_address,
+        )
+        loan.admin_approved_by_id = actor.id
+        loan.admin_decided_at = now
+        loan.admin_note = clean_note
+        loan.disbursed_at = now
+        loan.disbursement_transaction_id = transaction.id
+        loan.status = LoanStatus.APPROVED
+        action_name = "LOAN_APPROVED"
+        metadata = {
+            "reference_id": loan.reference_id,
+            "stage": stage.value,
+            "disbursement_reference": transaction.reference_id,
+            "amount": format(loan.amount, "f"),
+        }
+
+    await log_action(
+        session,
+        actor_id=actor.id,
+        action=action_name,
+        target_type="loan",
+        target_id=str(loan.id),
+        metadata=metadata,
+        ip_address=ip_address,
+    )
+    await session.commit()
+    return await load_loan(session, loan.id)
+
+
+async def cancel_loan(
+    session: AsyncSession,
+    *,
+    actor: User,
+    loan_id: uuid.UUID,
+    ip_address: str | None,
+) -> Loan:
+    loan = await load_loan(session, loan_id, lock=True)
+    if loan.user_id != actor.id:
+        raise AppError(403, "FORBIDDEN", "You can only cancel your own loan application.")
+    if loan.status != LoanStatus.SUBMITTED:
+        raise AppError(
+            409,
+            "LOAN_REVIEW_STARTED",
+            "A loan can only be cancelled before staff begin the review.",
+        )
+
+    loan.status = LoanStatus.CANCELLED
+    await log_action(
+        session,
+        actor_id=actor.id,
+        action="LOAN_CANCELLED",
+        target_type="loan",
+        target_id=str(loan.id),
+        metadata={"reference_id": loan.reference_id},
+        ip_address=ip_address,
+    )
+    await session.commit()
+    return await load_loan(session, loan.id)

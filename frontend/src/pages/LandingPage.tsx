@@ -42,6 +42,11 @@ const FEATURES: Feature[] = [
     title: "Layered approvals",
     body: "High-value requests route to a senior approver. Nobody can decide their own entry unless they are an admin.",
   },
+  {
+    icon: Banknote,
+    title: "Consumer loans",
+    body: "Apply in the console and follow a clear staff, manager, and admin review before the principal is credited.",
+  },
 ];
 
 const SECURITY: Feature[] = [
@@ -291,7 +296,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="mt-8 grid gap-space-6 md:grid-cols-3">
+            <div className="mt-8 grid gap-space-6 sm:grid-cols-2">
               {FEATURES.map(({ icon: Icon, title, body }) => (
                 <article
                   key={title}

@@ -74,7 +74,7 @@ it is the single most common reason a free deployment "logs in but logs out on r
    cd backend
    pip install -r requirements.txt
    python -m ruff check app alembic tests seed.py
-   python -m alembic heads            # prints exactly one head: 0003_query_indexes
+   python -m alembic heads            # prints exactly one head: 0004_loans
    cd ../frontend
    npm ci
    npm run build
@@ -218,7 +218,7 @@ curl -fsS https://<service>.onrender.com/health/db
 ```
 
 `/health/db` runs `SELECT 1`, so it passes on a completely empty database — it proves network + credentials,
-not the schema. The schema is only correct once §4 has applied migrations (`alembic current` → `0003_query_indexes`).
+not the schema. The schema is only correct once §4 has applied migrations (`alembic current` → `0004_loans`).
 
 > A free instance that has been idle may take **30–60 seconds** to answer the first request. If the very
 > first `curl` times out, run it again — the instance is thawing, not broken.
@@ -264,8 +264,9 @@ seeds the admin, then calls the Render deploy hook.
    INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial_schema
    INFO  [alembic.runtime.migration] Running upgrade 0001_initial_schema -> 0002_auth_banking
    INFO  [alembic.runtime.migration] Running upgrade 0002_auth_banking -> 0003_query_indexes
+   INFO  [alembic.runtime.migration] Running upgrade 0003_query_indexes -> 0004_loans
    ...
-   0003_query_indexes (head)
+   0004_loans (head)
    ADMIN created successfully (id=...)
    Render deploy triggered.
    ```
@@ -308,7 +309,7 @@ export JWT_SECRET_KEY="<your 64-char secret>"
 export APP_ENV=production
 export COOKIE_SECURE=true
 python -m alembic upgrade head
-python -m alembic current        # 0003_query_indexes (head)
+python -m alembic current        # 0004_loans (head)
 ```
 
 Windows (Git Bash — same commands, or PowerShell with `$env:DATABASE_URL="..."`):
@@ -351,7 +352,7 @@ These endpoints do not require the schema; confirm the schema itself from the Ac
 or locally with the **pooled** URL:
 
 ```bash
-DATABASE_URL="<pooled url>" python -m alembic current   # 0003_query_indexes (head)
+DATABASE_URL="<pooled url>" python -m alembic current   # 0004_loans (head)
 ```
 
 ---
@@ -513,8 +514,8 @@ monthly allowance, so use it only while you need the demo to be instantly respon
 - API: Render → **Deploys** → ⋯ → **Rollback** to the previous build (free), then
   `alembic downgrade <previous_revision>` from GitHub Actions/local if the release included a migration.
 - Web: Vercel → **Deployments** → **Promote to Production** on the previous build.
-- Migrations: `alembic downgrade 0002_auth_banking` drops only the indexes added by `0003_query_indexes`
-  (data-safe). Never downgrade below `0001_initial_schema` on a database with real data — it drops tables.
+- Migrations: `alembic downgrade 0003_query_indexes` drops only the `loans` table added by `0004_loans`
+  (data-safe). `alembic downgrade 0002_auth_banking` then drops only the indexes added by `0003_query_indexes`. Never downgrade below `0001_initial_schema` on a database with real data — it drops tables.
 
 **Logs without a shell**
 
@@ -526,7 +527,7 @@ monthly allowance, so use it only while you need the demo to be instantly respon
 
 ```bash
 alembic current                # deployed revision
-alembic heads                  # should match: 0003_query_indexes
+alembic heads                  # should match: 0004_loans
 python seed.py --email admin@yourdomain.com --reset-password
 ```
 

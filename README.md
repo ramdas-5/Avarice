@@ -32,10 +32,10 @@ Avarice 2.O/
 │   │   ├── api/v1/          auth, users, accounts, transactions, analytics, audit, settings
 │   │   ├── core/            settings, security, errors, middleware
 │   │   ├── db/              async engine/session
-│   │   ├── models/          users, accounts, transactions, audit, refresh tokens, settings
+│   │   ├── models/          users, accounts, transactions, loans, audit, refresh tokens, settings
 │   │   ├── schemas/         Pydantic v2 request/response contracts
-│   │   └── services/        auth, ledger, analytics, bank settings, audit
-│   ├── alembic/             migrations 0001 and 0002
+│   │   └── services/        auth, ledger, loans, analytics, bank settings, audit
+│   ├── alembic/             migrations 0001 through 0004
 │   ├── tests/               schema-contract checks
 │   └── seed.py              one-shot ADMIN bootstrap
 ├── frontend/                React + TypeScript + Vite + Tailwind console
@@ -148,7 +148,8 @@ Role checks are enforced with FastAPI `Depends()` guards on the API. The fronten
 - **Approvals** — `ADMIN` and `MANAGER` transactions complete immediately. Consumer cash requests are always `PENDING`; `STAFF` decisions on consumer deposits/withdrawals post immediately. `STAFF` and `CONSUMER` transactions at/above `high_value_threshold` become `PENDING`. Decision rights follow `ADMIN` > `MANAGER` > `STAFF` > `CONSUMER`: staff decide consumer cash requests, managers decide staff and consumer items, and only administrators can approve their own entries.
 - **Daily limits** — withdrawals and transfers count against the source account's rolling 24-hour limit. Pending entries reserve limit headroom.
 - **KYC** — consumers must be `VERIFIED` before an account is opened or money is sent.
-- **System freeze** — new deposits, withdrawals, and transfers are blocked; approvals and reversals remain available.
+- **Loans** — a consumer may hold one pending application at a time. Review is sequential (`STAFF` → `MANAGER` → `ADMIN`); only the final admin approval disburses the principal, and it does so through an immutable ledger deposit.
+- **System freeze** — new deposits, withdrawals, transfers, and loan applications/disbursements are blocked; approvals and reversals remain available.
 - **Audit** — approvals, rejections, reversals, KYC decisions, credential events, and settings changes write append-only audit rows with JSONB metadata and the client IP.
 
 ---
@@ -162,6 +163,7 @@ All routes are under `/api/v1`.
 | Auth | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout?all_sessions=`, `GET /auth/me`, `PATCH /auth/profile`, `POST /auth/change-password` |
 | Users | `GET/POST /users`, `GET/PATCH /users/{id}`, `POST /users/{id}/reset-password`, `POST /users/{id}/kyc`, `POST /users/{id}/force-logout` |
 | Accounts | `GET/POST /accounts`, `GET /accounts/lookup`, `GET/PATCH /accounts/{id}` |
+| Loans | `GET/POST /loans` (apply is CONSUMER only), `GET /loans/{id}`, `POST /loans/{id}/decision` (STAFF → MANAGER → ADMIN), `POST /loans/{id}/cancel` |
 | Transactions | `GET /transactions`, `GET /transactions/{id}`, `POST /transactions/deposit`, `/withdraw`, `/transfer`, `POST /transactions/requests/deposit`, `/requests/withdrawal` (consumer), `POST /transactions/{id}/approve`, `/reject`, `/reverse` |
 | Analytics | `GET /analytics/dashboard?days=7..90` |
 | Audit | `GET /audit-logs` (ADMIN only) |
@@ -182,6 +184,7 @@ Lists are paginated with `page`, `page_size` (max 100), and filtered by the visi
 | `/accounts` | all | Portfolio / “My accounts” |
 | `/accounts/:id` | visible accounts | Balance, holder, controls, ledger |
 | `/transactions` | all | Ledger with filters and detail actions |
+| `/loans` | all | Consumer applications and the staged review queue |
 | `/approvals` | ADMIN, MANAGER, STAFF | Consumer cash requests and high-value queue |
 | `/users` | ADMIN, MANAGER, STAFF | People, KYC, credentials |
 | `/audit` | ADMIN | Immutable audit trail |

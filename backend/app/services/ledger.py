@@ -518,6 +518,48 @@ async def create_transfer(
     return await load_transaction(session, transaction.id)
 
 
+async def create_loan_disbursement(
+    session: AsyncSession,
+    *,
+    actor: User,
+    account_id: uuid.UUID,
+    amount: Decimal,
+    loan_reference: str,
+    ip_address: str | None,
+) -> Transaction:
+    """Credit an approved loan principal to the applicant's account.
+
+    The loan service owns the surrounding transaction so the status change, the
+    ledger entry, and the audit rows commit atomically. The idempotency key is
+    derived from the loan reference, so a retried final approval can never pay
+    the principal twice.
+    """
+
+    key = f"LOAN-{loan_reference}"
+    existing = await session.scalar(
+        select(Transaction).where(Transaction.idempotency_key == key)
+    )
+    if existing is not None:
+        return existing
+
+    accounts = await _lock_accounts(session, {account_id})
+    account = accounts[account_id]
+    _assert_account_usable(account, label="Disbursement")
+
+    return await _create_entry(
+        session,
+        actor=actor,
+        transaction_type=TransactionType.DEPOSIT,
+        amount=amount,
+        from_account=None,
+        to_account=account,
+        idempotency_key=key,
+        status=TransactionStatus.COMPLETED,
+        description=f"Loan {loan_reference} disbursement",
+        ip_address=ip_address,
+    )
+
+
 async def approve_transaction(
     session: AsyncSession,
     *,

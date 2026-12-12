@@ -11,10 +11,12 @@ from app.models.enums import (
     AccountStatus,
     AccountType,
     KycStatus,
+    LoanStatus,
     TransactionStatus,
     TransactionType,
     UserRole,
 )
+from app.models.loan import Loan
 from app.models.refresh_token import RefreshToken
 from app.models.system_setting import SystemSetting
 from app.models.transaction import Transaction
@@ -24,6 +26,7 @@ __all__ = [
     "Base",
     "AuditLog",
     "BankAccount",
+    "Loan",
     "RefreshToken",
     "SystemSetting",
     "Transaction",
@@ -34,4 +37,5 @@ __all__ = [
     "TransactionType",
     "TransactionStatus",
     "KycStatus",
+    "LoanStatus",
 ]
