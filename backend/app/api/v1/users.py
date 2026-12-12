@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_ready_user, require_roles
 from app.core.errors import AppError
@@ -17,7 +18,15 @@ from app.core.security import (
     hash_password,
 )
 from app.db.session import get_db
-from app.models import Branch, KycStatus, User, UserRole
+from app.models import (
+    Branch,
+    KycApplication,
+    KycApplicationStatus,
+    KycDocumentStatus,
+    KycStatus,
+    User,
+    UserRole,
+)
 from app.schemas.common import Message, Page
 from app.schemas.user import (
     KycUpdate,
@@ -352,6 +361,31 @@ async def update_kyc(
     else:
         target.kyc_verified_at = None
         target.kyc_verified_by_id = actor.id
+
+    # Keep the consumer's KYC form in step with this decision. A rejected form
+    # becomes editable again so the customer can correct it and reapply.
+    if target.role == UserRole.CONSUMER:
+        application = await session.scalar(
+            select(KycApplication)
+            .options(selectinload(KycApplication.documents))
+            .where(KycApplication.consumer_id == target.id)
+        )
+        if application is not None and payload.status != KycStatus.PENDING:
+            verifying = payload.status == KycStatus.VERIFIED
+            application.status = (
+                KycApplicationStatus.VERIFIED
+                if verifying
+                else KycApplicationStatus.REJECTED
+            )
+            application.reviewed_by_id = actor.id
+            application.reviewed_at = datetime.now(UTC)
+            if payload.note:
+                application.review_note = payload.note
+            document_status = (
+                KycDocumentStatus.VERIFIED if verifying else KycDocumentStatus.REJECTED
+            )
+            for document in application.documents:
+                document.verification_status = document_status
 
     await log_action(
         session,

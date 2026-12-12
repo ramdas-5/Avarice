@@ -150,6 +150,26 @@ def _require_editable(application: KycApplication) -> None:
         )
 
 
+def _restart_if_account_rejected(actor: User, application: KycApplication) -> None:
+    """An account an officer rejected may correct the form and apply again."""
+
+    if actor.kyc_status != KycStatus.REJECTED:
+        return
+    if application.status in (
+        KycApplicationStatus.DRAFT,
+        KycApplicationStatus.REJECTED,
+    ):
+        return
+
+    application.status = KycApplicationStatus.REJECTED
+    application.review_note = (
+        application.review_note
+        or "Your KYC was rejected. Correct the form and submit it again."
+    )
+    for document in application.documents:
+        document.verification_status = KycDocumentStatus.REJECTED
+
+
 @router.get("/requirements", response_model=KycRequirements)
 async def kyc_requirements(actor: User = Depends(get_ready_user)) -> KycRequirements:
     """Which documents the KYC form asks for and what files it accepts."""
@@ -183,6 +203,7 @@ async def save_my_details(
     """Step 1: save the personal details of the KYC form."""
 
     application = await _get_or_create_application(session, actor)
+    _restart_if_account_rejected(actor, application)
     _require_editable(application)
 
     for field, value in payload.model_dump().items():
@@ -217,6 +238,7 @@ async def upload_my_document(
     """Step 2: upload one identity document."""
 
     application = await _get_or_create_application(session, actor)
+    _restart_if_account_rejected(actor, application)
     _require_editable(application)
 
     content_type = (file.content_type or "").lower()
@@ -374,6 +396,7 @@ async def submit_my_application(
     """Step 3: accept the declaration and send the form for review."""
 
     application = await _get_or_create_application(session, actor)
+    _restart_if_account_rejected(actor, application)
     _require_editable(application)
 
     missing = _missing_details(application)

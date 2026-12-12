@@ -294,7 +294,8 @@ function ConsumerKyc() {
   const documents = application?.documents ?? [];
   const uploaded = new Set<KycDocumentType>(documents.map((item) => item.document_type));
   const missingRequired = REQUIRED_DOCUMENTS.filter((type) => !uploaded.has(type));
-  const editable = !application || application.status === "DRAFT" || application.status === "REJECTED";
+  const rejected = application?.status === "REJECTED" || user?.kyc_status === "REJECTED";
+  const editable = !application || application.status === "DRAFT" || rejected;
 
   useEffect(() => {
     if (!query.data) return;
@@ -444,15 +445,15 @@ function ConsumerKyc() {
         <p className="text-sm text-ink-tertiary">
           {user?.kyc_status === "VERIFIED"
             ? "Your identity is verified. All services are unlocked."
-            : application?.status === "SUBMITTED"
-              ? "Your KYC form is under review. Staff and managers can see your details and documents."
-              : application?.status === "STAFF_APPROVED"
-                ? "Staff checked your form. A manager will now give the last approval."
-                : application?.status === "REJECTED"
-                ? application.review_note
-                  ? `Your application was rejected: ${application.review_note}`
-                  : "Your application was rejected. Correct it and submit again."
-                : "Your identity is not verified yet. Complete the three-step form below."}
+            : rejected
+              ? application?.review_note
+                ? `Your application was rejected: ${application.review_note}`
+                : "Your application was rejected. Correct it and submit again."
+              : application?.status === "SUBMITTED"
+                ? "Your KYC form is under review. Staff and managers can see your details and documents."
+                : application?.status === "STAFF_APPROVED"
+                  ? "Staff checked your form. A manager will now give the last approval."
+                  : "Your identity is not verified yet. Complete the three-step form below."}
         </p>
       </div>
 
@@ -462,7 +463,7 @@ function ConsumerKyc() {
         </Alert>
       ) : null}
 
-      {application && application.status !== "DRAFT" && application.status !== "REJECTED" ? (
+      {application && application.status !== "DRAFT" && !rejected ? (
         <Card>
           <CardHeader>
             <CardTitle>Your submitted application</CardTitle>
