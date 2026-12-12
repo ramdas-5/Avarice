@@ -293,7 +293,12 @@ export type KycDocumentType =
   | "UTILITY_BILL"
   | "OTHER";
 export type KycDocumentStatus = "PENDING" | "VERIFIED" | "REJECTED";
-export type KycApplicationStatus = "DRAFT" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+export type KycApplicationStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "STAFF_APPROVED"
+  | "VERIFIED"
+  | "REJECTED";
 export type KycGender = "MALE" | "FEMALE" | "OTHER";
 export type KycSourceOfFunds = "SALARY" | "BUSINESS" | "INVESTMENT" | "FAMILY" | "OTHER";
 
@@ -458,12 +463,16 @@ export interface KycApplication extends Partial<KycApplicationDetails> {
   declaration_name: string | null;
   declaration_accepted_at: string | null;
   submitted_at: string | null;
+  staff_reviewed_by_id: string | null;
+  staff_reviewed_at: string | null;
+  staff_note: string | null;
   reviewed_by_id: string | null;
   reviewed_at: string | null;
   review_note: string | null;
   created_at: string;
   updated_at: string;
   consumer: UserRef | null;
+  staff_reviewed_by: UserRef | null;
   reviewed_by: UserRef | null;
   documents: KycDocument[];
 }

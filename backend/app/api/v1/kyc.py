@@ -93,6 +93,25 @@ async def _load_application(
     return await session.scalar(stmt)
 
 
+async def _reload_application(
+    session: AsyncSession, application_id: uuid.UUID
+) -> KycApplicationPublic:
+    """Re-read one application with every relation the response needs."""
+
+    application = await session.scalar(
+        select(KycApplication)
+        .options(
+            selectinload(KycApplication.documents),
+            joinedload(KycApplication.consumer),
+            joinedload(KycApplication.staff_reviewed_by),
+            joinedload(KycApplication.reviewed_by),
+        )
+        .where(KycApplication.id == application_id)
+    )
+    assert application is not None
+    return KycApplicationPublic.model_validate(application)
+
+
 async def _get_or_create_application(
     session: AsyncSession, consumer: User
 ) -> KycApplication:
@@ -113,7 +132,10 @@ async def _get_or_create_application(
 
 def _require_editable(application: KycApplication) -> None:
     if application.status not in _EDITABLE:
-        if application.status == KycApplicationStatus.SUBMITTED:
+        if application.status in (
+            KycApplicationStatus.SUBMITTED,
+            KycApplicationStatus.STAFF_APPROVED,
+        ):
             raise AppError(
                 409,
                 "KYC_UNDER_REVIEW",
@@ -451,6 +473,7 @@ async def list_applications(
                 .options(
                     selectinload(KycApplication.documents),
                     joinedload(KycApplication.consumer),
+                    joinedload(KycApplication.staff_reviewed_by),
                     joinedload(KycApplication.reviewed_by),
                 )
                 .where(*filters)
@@ -479,6 +502,7 @@ async def get_application(
         .options(
             selectinload(KycApplication.documents),
             joinedload(KycApplication.consumer),
+            joinedload(KycApplication.staff_reviewed_by),
             joinedload(KycApplication.reviewed_by),
         )
         .where(KycApplication.id == application_id)
@@ -507,21 +531,95 @@ async def decide_application(
         raise AppError(404, "KYC_APPLICATION_NOT_FOUND", "Application was not found.")
     if application.consumer_id == actor.id:
         raise AppError(403, "SEGREGATION_OF_DUTIES", "You cannot review your own KYC.")
-    if application.status != KycApplicationStatus.SUBMITTED:
+    if application.status not in (
+        KycApplicationStatus.SUBMITTED,
+        KycApplicationStatus.STAFF_APPROVED,
+    ):
         raise AppError(
             409,
-            "APPLICATION_NOT_SUBMITTED",
-            "Only a submitted application can be decided.",
+            "APPLICATION_NOT_PENDING",
+            "Only an application that waits for a decision can be decided.",
         )
 
     now = _now()
+    note = (payload.note or "").strip() or None
+    consumer = await session.get(User, application.consumer_id)
+
+    # ----- First approval: staff -----------------------------------------
+    if payload.status == "STAFF_APPROVED":
+        if actor.role not in (UserRole.STAFF, UserRole.ADMIN):
+            raise AppError(
+                403,
+                "MANAGER_WAIT_FOR_STAFF",
+                "Wait for staff approval. A manager gives only the last approval.",
+            )
+        if application.status != KycApplicationStatus.SUBMITTED:
+            raise AppError(
+                409,
+                "ALREADY_STAFF_APPROVED",
+                "Staff already approved this application.",
+            )
+
+        application.status = KycApplicationStatus.STAFF_APPROVED
+        application.staff_reviewed_by_id = actor.id
+        application.staff_reviewed_at = now
+        application.staff_note = note
+
+        if consumer is not None:
+            notify(
+                session,
+                user_id=consumer.id,
+                title="KYC checked by staff",
+                message=(
+                    "Staff checked your KYC form. A manager will now give the "
+                    "last approval."
+                ),
+                category="KYC",
+            )
+
+        await log_action(
+            session,
+            actor_id=actor.id,
+            action="KYC_APPLICATION_STAFF_APPROVED",
+            target_type="kyc_application",
+            target_id=str(application.id),
+            metadata={
+                "consumer_id": str(application.consumer_id),
+                "note": note,
+            },
+            ip_address=client_ip(request),
+        )
+        await session.commit()
+        return await _reload_application(session, application_id)
+
+    # ----- Last approval (manager) or rejection ---------------------------
     verified = payload.status == "VERIFIED"
+    if verified:
+        if actor.role == UserRole.STAFF:
+            raise AppError(
+                403,
+                "MANAGER_APPROVAL_REQUIRED",
+                "Only a manager can give the last approval.",
+            )
+        if application.status != KycApplicationStatus.STAFF_APPROVED:
+            raise AppError(
+                409,
+                "WAITING_FOR_STAFF_APPROVAL",
+                "Wait for staff approval before the last approval.",
+            )
+        if application.staff_reviewed_by_id == actor.id:
+            raise AppError(
+                403,
+                "SEGREGATION_OF_DUTIES",
+                "Another officer must give the last approval.",
+            )
+
     application.status = (
         KycApplicationStatus.VERIFIED if verified else KycApplicationStatus.REJECTED
     )
     application.reviewed_by_id = actor.id
     application.reviewed_at = now
-    application.review_note = (payload.note or "").strip() or None
+    application.review_note = note
 
     document_status = (
         KycDocumentStatus.VERIFIED if verified else KycDocumentStatus.REJECTED
@@ -532,7 +630,6 @@ async def decide_application(
         document.verified_by_id = actor.id
         document.verified_at = now
 
-    consumer = await session.get(User, application.consumer_id)
     if consumer is not None:
         consumer.kyc_status = KycStatus.VERIFIED if verified else KycStatus.REJECTED
         consumer.kyc_verified_at = now if verified else None
@@ -565,15 +662,4 @@ async def decide_application(
         ip_address=client_ip(request),
     )
     await session.commit()
-
-    refreshed = await session.scalar(
-        select(KycApplication)
-        .options(
-            selectinload(KycApplication.documents),
-            joinedload(KycApplication.consumer),
-            joinedload(KycApplication.reviewed_by),
-        )
-        .where(KycApplication.id == application_id)
-    )
-    assert refreshed is not None
-    return KycApplicationPublic.model_validate(refreshed)
+    return await _reload_application(session, application_id)

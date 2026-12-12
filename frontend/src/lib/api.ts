@@ -940,7 +940,7 @@ export const kycApi = {
 
   decideApplication(
     id: string,
-    status: "VERIFIED" | "REJECTED",
+    status: "STAFF_APPROVED" | "VERIFIED" | "REJECTED",
     note?: string,
   ): Promise<KycApplication> {
     return request<KycApplication>(`/kyc/applications/${id}/decision`, {

@@ -15,6 +15,29 @@ interface DialogProps {
   tone?: "default" | "danger";
 }
 
+/*
+ * The page scroll lock is shared by every dialog: nested dialogs (for example
+ * a document preview opened from the review dialog) must not restore the
+ * lock too early, or the page keeps `overflow: hidden` after both close.
+ */
+let openDialogs = 0;
+let bodyOverflowBeforeLock = "";
+
+function lockBodyScroll() {
+  if (openDialogs === 0) {
+    bodyOverflowBeforeLock = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  openDialogs += 1;
+}
+
+function unlockBodyScroll() {
+  openDialogs = Math.max(0, openDialogs - 1);
+  if (openDialogs === 0) {
+    document.body.style.overflow = bodyOverflowBeforeLock;
+  }
+}
+
 const SIZE_CLASSES = {
   sm: "max-w-md",
   md: "max-w-lg",
@@ -40,8 +63,7 @@ export function Dialog({
     if (!open) return;
 
     const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    lockBodyScroll();
 
     const focusTimer = window.setTimeout(() => {
       const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
@@ -89,7 +111,7 @@ export function Dialog({
     return () => {
       window.clearTimeout(focusTimer);
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      unlockBodyScroll();
       previousFocus?.focus();
     };
   }, [open, onOpenChange]);

@@ -246,8 +246,21 @@ function ApplicationSummary({ application }: { application: KycApplication }) {
       <Field label="Submitted" value={application.submitted_at ? formatDateTime(application.submitted_at) : null} />
       <Field label="Signed by" value={application.declaration_name} />
       <Field
-        label="Reviewed"
-        value={application.reviewed_at ? formatDateTime(application.reviewed_at) : null}
+        label="Staff checked"
+        value={
+          application.staff_reviewed_at
+            ? `${application.staff_reviewed_by?.full_name ?? "Staff"} · ${formatDateTime(application.staff_reviewed_at)}`
+            : null
+        }
+      />
+      <Field label="Staff note" value={application.staff_note} />
+      <Field
+        label="Manager decision"
+        value={
+          application.reviewed_at
+            ? `${application.reviewed_by?.full_name ?? "Manager"} · ${formatDateTime(application.reviewed_at)}`
+            : null
+        }
       />
     </div>
   );
@@ -433,7 +446,9 @@ function ConsumerKyc() {
             ? "Your identity is verified. All services are unlocked."
             : application?.status === "SUBMITTED"
               ? "Your KYC form is under review. Staff and managers can see your details and documents."
-              : application?.status === "REJECTED"
+              : application?.status === "STAFF_APPROVED"
+                ? "Staff checked your form. A manager will now give the last approval."
+                : application?.status === "REJECTED"
                 ? application.review_note
                   ? `Your application was rejected: ${application.review_note}`
                   : "Your application was rejected. Correct it and submit again."
@@ -834,7 +849,12 @@ function ConsumerKyc() {
 // Staff / manager: review queue
 // ---------------------------------------------------------------------------
 function OfficerKyc() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const role = user?.role ?? "STAFF";
+  // Staff give the first approval; a manager gives the last one.
+  const canStaffApprove = role === "STAFF" || role === "ADMIN";
+  const canFinalApprove = role === "MANAGER" || role === "ADMIN";
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<KycApplicationStatus | "">("SUBMITTED");
   const [reviewTarget, setReviewTarget] = useState<KycApplication | null>(null);
@@ -860,7 +880,26 @@ function OfficerKyc() {
     ]);
   }
 
-  async function verify(application: KycApplication) {
+  async function staffApprove(application: KycApplication) {
+    try {
+      await kycApi.decideApplication(application.id, "STAFF_APPROVED");
+      toast({
+        title: "Sent to the manager",
+        description: "The form passed the staff check and waits for a manager.",
+        variant: "success",
+      });
+      setReviewTarget(null);
+      await invalidate();
+    } catch (caught) {
+      toast({
+        title: "Staff approval failed",
+        description: caught instanceof ApiError ? describeApiError(caught) : "Try again later.",
+        variant: "error",
+      });
+    }
+  }
+
+  async function finalApprove(application: KycApplication) {
     try {
       await kycApi.decideApplication(application.id, "VERIFIED");
       toast({
@@ -872,7 +911,7 @@ function OfficerKyc() {
       await invalidate();
     } catch (caught) {
       toast({
-        title: "Verification failed",
+        title: "Final approval failed",
         description: caught instanceof ApiError ? describeApiError(caught) : "Try again later.",
         variant: "error",
       });
@@ -903,7 +942,7 @@ function OfficerKyc() {
       <PageHeader
         eyebrow="Identity"
         title="KYC review"
-        description="Read every KYC form, its details and its uploaded documents. Verify the identity or reject it with a reason."
+        description="Read every KYC form, its details and its uploaded documents. Staff check the form first. A manager then gives the last approval or rejects it with a reason."
         actions={
           <div className="flex flex-wrap items-center gap-space-4">
             <Select
@@ -912,7 +951,8 @@ function OfficerKyc() {
               onChange={(event) => setStatusFilter(event.target.value as KycApplicationStatus | "")}
               className="h-8 w-40 text-xs"
             >
-              <option value="SUBMITTED">Waiting for review</option>
+              <option value="SUBMITTED">Waiting for staff</option>
+              <option value="STAFF_APPROVED">Waiting for manager</option>
               <option value="VERIFIED">Verified</option>
               <option value="REJECTED">Rejected</option>
               <option value="">All applications</option>
@@ -995,7 +1035,9 @@ function OfficerKyc() {
         }
         size="lg"
         footer={
-          reviewTarget?.status === "SUBMITTED" ? (
+          reviewTarget &&
+          (reviewTarget.status === "SUBMITTED" ||
+            reviewTarget.status === "STAFF_APPROVED") ? (
             <>
               <Button variant="outline" onClick={() => setReviewTarget(null)}>
                 Close
@@ -1004,10 +1046,18 @@ function OfficerKyc() {
                 <XCircle aria-hidden="true" className="size-4" />
                 Reject
               </Button>
-              <Button variant="success" onClick={() => verify(reviewTarget)}>
-                <CheckCircle2 aria-hidden="true" className="size-4" />
-                Verify KYC
-              </Button>
+              {reviewTarget.status === "SUBMITTED" && canStaffApprove ? (
+                <Button onClick={() => staffApprove(reviewTarget)}>
+                  <CheckCircle2 aria-hidden="true" className="size-4" />
+                  Staff approve
+                </Button>
+              ) : null}
+              {reviewTarget.status === "STAFF_APPROVED" && canFinalApprove ? (
+                <Button variant="success" onClick={() => finalApprove(reviewTarget)}>
+                  <CheckCircle2 aria-hidden="true" className="size-4" />
+                  Final approval
+                </Button>
+              ) : null}
             </>
           ) : (
             <Button variant="outline" onClick={() => setReviewTarget(null)}>
@@ -1026,6 +1076,18 @@ function OfficerKyc() {
                 </span>
               ) : null}
             </div>
+
+            {reviewTarget.status === "SUBMITTED" && !canStaffApprove ? (
+              <Alert variant="warning" title="Waiting for staff approval">
+                A member of staff must check this form and its documents first. A manager gives
+                only the last approval.
+              </Alert>
+            ) : null}
+            {reviewTarget.status === "STAFF_APPROVED" && !canFinalApprove ? (
+              <Alert variant="warning" title="Waiting for the manager">
+                Staff approved this form. A manager gives the last approval.
+              </Alert>
+            ) : null}
 
             <ApplicationSummary application={reviewTarget} />
 

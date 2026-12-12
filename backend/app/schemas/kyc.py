@@ -114,7 +114,13 @@ class KycApplicationSubmit(BaseModel):
 
 
 class KycApplicationDecision(BaseModel):
-    status: Literal["VERIFIED", "REJECTED"]
+    """Officer decision.
+
+    ``STAFF_APPROVED`` is the first approval (staff), ``VERIFIED`` is the last
+    approval (manager), and ``REJECTED`` closes the form for correction.
+    """
+
+    status: Literal["STAFF_APPROVED", "VERIFIED", "REJECTED"]
     note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
@@ -160,6 +166,9 @@ class KycApplicationPublic(BaseModel):
     declaration_accepted_at: datetime | None
 
     submitted_at: datetime | None
+    staff_reviewed_by_id: uuid.UUID | None
+    staff_reviewed_at: datetime | None
+    staff_note: str | None
     reviewed_by_id: uuid.UUID | None
     reviewed_at: datetime | None
     review_note: str | None
@@ -167,5 +176,6 @@ class KycApplicationPublic(BaseModel):
     updated_at: datetime
 
     consumer: UserRef | None = None
+    staff_reviewed_by: UserRef | None = None
     reviewed_by: UserRef | None = None
     documents: list[KycDocumentPublic] = Field(default_factory=list)

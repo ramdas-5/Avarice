@@ -183,12 +183,15 @@ class KycDocumentType(enum.StrEnum):
 class KycApplicationStatus(enum.StrEnum):
     """Lifecycle of the three-step KYC form.
 
-    ``DRAFT`` accepts edits and uploads, ``SUBMITTED`` waits for an officer,
-    and ``REJECTED`` reopens the form so the customer can correct and resubmit.
+    ``DRAFT`` accepts edits and uploads and ``SUBMITTED`` waits for staff.
+    Staff approval moves the form to ``STAFF_APPROVED``, and only a manager
+    gives the last approval (``VERIFIED``). ``REJECTED`` reopens the form so
+    the customer can correct and resubmit.
     """
 
     DRAFT = "DRAFT"
     SUBMITTED = "SUBMITTED"
+    STAFF_APPROVED = "STAFF_APPROVED"
     VERIFIED = "VERIFIED"
     REJECTED = "REJECTED"
 

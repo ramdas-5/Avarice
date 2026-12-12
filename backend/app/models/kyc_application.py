@@ -1,8 +1,9 @@
 """The three-step KYC form: personal details, documents, and declaration.
 
 One application exists per customer. It stays editable while ``DRAFT``,
-becomes read-only while ``SUBMITTED``, and reopens after a ``REJECTED``
-decision so the customer can correct and resubmit.
+becomes read-only while ``SUBMITTED`` or ``STAFF_APPROVED``, and reopens after
+a ``REJECTED`` decision so the customer can correct and resubmit. Staff give
+the first approval and a manager gives the last one.
 """
 
 from __future__ import annotations
@@ -96,6 +97,15 @@ class KycApplication(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # First approval: a member of staff checks the form and its documents.
+    staff_reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    staff_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    staff_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Last approval (or the rejection): a manager decides.
     reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -115,6 +125,9 @@ class KycApplication(Base):
     )
 
     consumer: Mapped[User] = relationship("User", foreign_keys=[consumer_id])
+    staff_reviewed_by: Mapped[User | None] = relationship(
+        "User", foreign_keys=[staff_reviewed_by_id]
+    )
     reviewed_by: Mapped[User | None] = relationship("User", foreign_keys=[reviewed_by_id])
     documents: Mapped[list[KycDocument]] = relationship(
         "KycDocument",
