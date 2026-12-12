@@ -22,14 +22,13 @@ export default function NotFoundPage() {
             Route not found
           </h1>
           <p className="text-sm leading-relaxed text-ink-tertiary">
-            The page you requested does not exist in this console. Return to your workspace to
-            continue.
+            The page you requested does not exist. Head back to the home page to continue.
           </p>
         </div>
         <Button asChild>
           <Link to="/">
             <Home aria-hidden="true" className="size-4" />
-            Back to dashboard
+            Back to home
           </Link>
         </Button>
       </div>

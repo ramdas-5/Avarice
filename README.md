@@ -19,7 +19,7 @@ A production-oriented, role-aware banking console. The backend is FastAPI with a
 | Analytics | Dashboard totals, 7/14/30-day trend, product mix, recent activity, and pending approvals |
 | Audit | Append-only admin-only trail with JSONB metadata, IP address, filters, and CSV export |
 | Settings | High-value threshold, default daily limit, annual interest rate, and bank-wide freeze |
-| Frontend | Dark-first responsive console, role-aware navigation, protected routes, TanStack Query/Table screens, Recharts analytics, accessible dialogs/forms |
+| Frontend | Responsive public landing page plus a light, role-aware console, protected routes, TanStack Query/Table screens, Recharts analytics, accessible dialogs/forms |
 
 ---
 
@@ -175,6 +175,7 @@ Lists are paginated with `page`, `page_size` (max 100), and filtered by the visi
 
 | Route | Access | Purpose |
 | --- | --- | --- |
+| `/` | public | Marketing landing page with a single Sign in entry point |
 | `/login` | public | Provisioned-only sign-in |
 | `/change-password` | authenticated | Forced rotation or voluntary update |
 | `/dashboard` | all | Role-aware analytics or personal banking overview |
@@ -187,7 +188,7 @@ Lists are paginated with `page`, `page_size` (max 100), and filtered by the visi
 | `/settings` | ADMIN | Financial controls and system freeze |
 | `/profile` | all | Contact details and session security |
 
-The UI is dark-first and uses semantic tokens declared in `frontend/src/index.css` and `frontend/tailwind.config.ts` (no raw hex values in components). Keyboard focus is always visible, dialogs trap focus and close on `Escape`, tables expose captions/sort state, and reduced-motion preferences are respected.
+The UI is light-first and uses semantic tokens declared in `frontend/src/index.css` and `frontend/tailwind.config.ts` (no raw hex values in components). Keyboard focus is always visible, dialogs trap focus and close on `Escape`, tables expose captions/sort state, and reduced-motion preferences are respected.
 
 ---
 

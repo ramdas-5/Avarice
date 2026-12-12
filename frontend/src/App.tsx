@@ -1,11 +1,12 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 
 import { BrandMark } from "@/components/brand";
 import { PublicOnly, RequireAuth, RequireRole } from "@/components/route-guards";
 import AppLayout from "@/layouts/AppLayout";
 
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
+const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const ChangePasswordPage = lazy(() => import("@/pages/ChangePasswordPage"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const AccountsPage = lazy(() => import("@/pages/AccountsPage"));
@@ -34,6 +35,7 @@ export default function App() {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route element={<PublicOnly />}>
+          <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
         </Route>
 
@@ -43,7 +45,6 @@ export default function App() {
 
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/accounts/:id" element={<AccountDetailPage />} />

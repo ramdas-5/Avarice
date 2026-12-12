@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
@@ -11,7 +12,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { useLocation, useNavigate, type Location } from "react-router-dom";
+import { Link, useLocation, useNavigate, type Location } from "react-router-dom";
 import { z } from "zod";
 
 import { Brand } from "@/components/brand";
@@ -98,7 +99,7 @@ export default function LoginPage() {
 
       <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:px-8">
         <section className="flex flex-col gap-space-8 lg:pr-8">
-          <Brand to="/login" />
+          <Brand to="/" />
 
           <div className="flex flex-col gap-space-6">
             <span className="inline-flex w-fit items-center gap-space-3 rounded-sm border border-brand-accent/30 bg-brand-accent/10 px-space-6 py-space-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-accent">
@@ -136,6 +137,13 @@ export default function LoginPage() {
         </section>
 
         <section aria-labelledby="login-heading" className="w-full">
+          <Link
+            to="/"
+            className="mb-space-6 inline-flex items-center gap-space-3 rounded-sm text-xs font-medium text-ink-tertiary transition-colors duration-fast hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            Back to home
+          </Link>
           <div className="mx-auto w-full max-w-md rounded-xl border border-border bg-card/90 p-space-8 shadow-1 backdrop-blur">
             <div className="flex flex-col gap-space-3 border-b border-border pb-space-8">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-accent">

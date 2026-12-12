@@ -32,6 +32,10 @@ const config: Config = {
         "2xl": ["17.42px", { lineHeight: "23px" }],
         "3xl": ["17.73px", { lineHeight: "24px" }],
         "4xl": ["18px", { lineHeight: "24px" }],
+        // Display extension for the public landing surface; keeps marketing
+        // hierarchy while product pages stay on the base scale.
+        "5xl": ["28px", { lineHeight: "34px" }],
+        "6xl": ["40px", { lineHeight: "46px" }],
       },
       colors: {
         // shadcn/ui semantic surface tokens (mapped in src/index.css).
