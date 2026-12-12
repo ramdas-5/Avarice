@@ -2,12 +2,14 @@
 
 Decision chain (strictly sequential):
 
-* ``SUBMITTED``        -> STAFF review
-* ``STAFF_APPROVED``   -> MANAGER review
-* ``MANAGER_APPROVED`` -> ADMIN review (final; disburses the principal)
+* ``SUBMITTED``      -> STAFF review
+* ``STAFF_APPROVED`` -> MANAGER final review (disburses the principal)
 
-Only the final ADMIN approval mutates money, and it does so through the ledger
-service so the balance change and its immutable entry commit together.
+Only the manager's final approval mutates money, and it does so through the
+ledger service so the balance change and its immutable entry commit together.
+
+ADMIN is an oversight role. An administrator sees every application and may
+reject one at any pending stage, but never approves and never disburses.
 """
 
 from __future__ import annotations
@@ -43,13 +45,20 @@ MAX_AMOUNT = Decimal("1000000.0000")
 MIN_TERM_MONTHS = 6
 MAX_TERM_MONTHS = 120
 
-# Pending statuses, in review order, mapped to the role that must decide next.
+# The only APPROVE path, in review order: status -> the role that approves it.
 STAGE_REQUIREMENT: dict[LoanStatus, UserRole] = {
     LoanStatus.SUBMITTED: UserRole.STAFF,
     LoanStatus.STAFF_APPROVED: UserRole.MANAGER,
-    LoanStatus.MANAGER_APPROVED: UserRole.ADMIN,
 }
-PENDING_STATUSES = tuple(STAGE_REQUIREMENT)
+
+# Statuses still waiting for a decision. ``MANAGER_APPROVED`` is kept here so an
+# application created under the old three-stage chain still blocks a second
+# application and can still be rejected by an administrator.
+PENDING_STATUSES = (
+    LoanStatus.SUBMITTED,
+    LoanStatus.STAFF_APPROVED,
+    LoanStatus.MANAGER_APPROVED,
+)
 
 LOAN_OPTIONS = (
     joinedload(Loan.user),
@@ -99,22 +108,42 @@ def loan_visibility_clause(actor: User):  # type: ignore[no-untyped-def]
     return Loan.user_id == actor.id
 
 
-def assert_can_decide(actor: User, loan: Loan) -> UserRole:
+def assert_can_decide(actor: User, loan: Loan, action: str) -> UserRole:
     """Return the stage the actor is deciding, or raise ``AppError``.
 
-    The chain is sequential: each status only accepts the matching role.
-    ADMIN is the superuser and may act on any pending stage.
+    The chain is sequential: STAFF approves the first stage and MANAGER gives the
+    final approval. ADMIN holds oversight only: it may reject a pending
+    application at any stage, and it may never approve one.
     """
 
     required = STAGE_REQUIREMENT.get(loan.status)
+    normalized = action.strip().upper()
+
+    if actor.role == UserRole.ADMIN:
+        if loan.status not in PENDING_STATUSES:
+            raise AppError(
+                409,
+                "LOAN_NOT_PENDING",
+                f"Only pending loans can be decided (current: {loan.status.value}).",
+            )
+        if normalized != "REJECT":
+            raise AppError(
+                403,
+                "ADMIN_CANNOT_APPROVE",
+                (
+                    "Administrators can see and reject every application, "
+                    "but only staff and managers approve loans."
+                ),
+            )
+        # Oversight rejection: the recorded stage is the pending stage.
+        return required or UserRole.MANAGER
+
     if required is None:
         raise AppError(
             409,
             "LOAN_NOT_PENDING",
             f"Only pending loans can be decided (current: {loan.status.value}).",
         )
-    if actor.role == UserRole.ADMIN:
-        return required
     if actor.role == required:
         return required
     raise AppError(
@@ -254,7 +283,7 @@ async def decide_loan(
     ip_address: str | None,
 ) -> Loan:
     loan = await load_loan(session, loan_id, lock=True)
-    stage = assert_can_decide(actor, loan)
+    stage = assert_can_decide(actor, loan, action)
 
     normalized = action.strip().upper()
     if normalized == "REJECT":
@@ -279,6 +308,7 @@ async def decide_loan(
                 "reference_id": loan.reference_id,
                 "stage": stage.value,
                 "reason": reason,
+                "actor_role": actor.role.value,
             },
             ip_address=ip_address,
         )
@@ -298,14 +328,8 @@ async def decide_loan(
         loan.status = LoanStatus.STAFF_APPROVED
         action_name = "LOAN_STAFF_APPROVED"
         metadata = {"reference_id": loan.reference_id, "stage": stage.value}
-    elif stage == UserRole.MANAGER:
-        loan.manager_approved_by_id = actor.id
-        loan.manager_decided_at = now
-        loan.manager_note = clean_note
-        loan.status = LoanStatus.MANAGER_APPROVED
-        action_name = "LOAN_MANAGER_APPROVED"
-        metadata = {"reference_id": loan.reference_id, "stage": stage.value}
     else:
+        # MANAGER final approval: disburse the principal to the applicant.
         settings = await get_bank_settings(session)
         if settings.system_frozen:
             raise AppError(
@@ -330,9 +354,9 @@ async def decide_loan(
             loan_reference=loan.reference_id,
             ip_address=ip_address,
         )
-        loan.admin_approved_by_id = actor.id
-        loan.admin_decided_at = now
-        loan.admin_note = clean_note
+        loan.manager_approved_by_id = actor.id
+        loan.manager_decided_at = now
+        loan.manager_note = clean_note
         loan.disbursed_at = now
         loan.disbursement_transaction_id = transaction.id
         loan.status = LoanStatus.APPROVED

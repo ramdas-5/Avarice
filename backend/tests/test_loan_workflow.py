@@ -24,9 +24,9 @@ def _loan(status: LoanStatus) -> SimpleNamespace:
     return SimpleNamespace(status=status)
 
 
-def _allowed(actor_role: UserRole, status: LoanStatus) -> bool:
+def _allowed(actor_role: UserRole, status: LoanStatus, action: str = "APPROVE") -> bool:
     try:
-        assert_can_decide(_actor(actor_role), _loan(status))
+        assert_can_decide(_actor(actor_role), _loan(status), action)
     except AppError as error:
         assert error.status_code in {403, 409}
         return False
@@ -39,15 +39,34 @@ def test_staff_handles_the_first_stage() -> None:
     assert not _allowed(UserRole.STAFF, LoanStatus.MANAGER_APPROVED)
 
 
-def test_manager_handles_the_second_stage_only() -> None:
+def test_manager_handles_the_final_stage_only() -> None:
     assert _allowed(UserRole.MANAGER, LoanStatus.STAFF_APPROVED)
     assert not _allowed(UserRole.MANAGER, LoanStatus.SUBMITTED)
 
 
-def test_admin_handles_the_final_stage_and_can_override() -> None:
-    assert _allowed(UserRole.ADMIN, LoanStatus.MANAGER_APPROVED)
-    assert _allowed(UserRole.ADMIN, LoanStatus.SUBMITTED)
-    assert _allowed(UserRole.ADMIN, LoanStatus.STAFF_APPROVED)
+def test_admin_never_approves() -> None:
+    for status in (
+        LoanStatus.SUBMITTED,
+        LoanStatus.STAFF_APPROVED,
+        LoanStatus.MANAGER_APPROVED,
+    ):
+        assert not _allowed(UserRole.ADMIN, status, "APPROVE")
+
+
+def test_admin_may_reject_any_pending_application() -> None:
+    for status in (
+        LoanStatus.SUBMITTED,
+        LoanStatus.STAFF_APPROVED,
+        LoanStatus.MANAGER_APPROVED,
+    ):
+        assert _allowed(UserRole.ADMIN, status, "REJECT")
+
+
+def test_reviewers_may_reject_their_own_stage() -> None:
+    assert _allowed(UserRole.STAFF, LoanStatus.SUBMITTED, "REJECT")
+    assert _allowed(UserRole.MANAGER, LoanStatus.STAFF_APPROVED, "REJECT")
+    assert not _allowed(UserRole.MANAGER, LoanStatus.MANAGER_APPROVED, "REJECT")
+    assert not _allowed(UserRole.STAFF, LoanStatus.STAFF_APPROVED, "REJECT")
 
 
 def test_consumers_and_terminal_states_cannot_decide() -> None:
@@ -57,7 +76,7 @@ def test_consumers_and_terminal_states_cannot_decide() -> None:
         LoanStatus.REJECTED,
         LoanStatus.CANCELLED,
     ):
-        assert not _allowed(UserRole.ADMIN, status)
+        assert not _allowed(UserRole.ADMIN, status, "REJECT")
 
 
 def test_monthly_payment_amortizes_the_principal() -> None:

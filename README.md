@@ -148,7 +148,7 @@ Role checks are enforced with FastAPI `Depends()` guards on the API. The fronten
 - **Approvals** — `ADMIN` and `MANAGER` transactions complete immediately. Consumer cash requests are always `PENDING`; `STAFF` decisions on consumer deposits/withdrawals post immediately. `STAFF` and `CONSUMER` transactions at/above `high_value_threshold` become `PENDING`. Decision rights follow `ADMIN` > `MANAGER` > `STAFF` > `CONSUMER`: staff decide consumer cash requests, managers decide staff and consumer items, and only administrators can approve their own entries.
 - **Daily limits** — withdrawals and transfers count against the source account's rolling 24-hour limit. Pending entries reserve limit headroom.
 - **KYC** — consumers must be `VERIFIED` before an account is opened or money is sent.
-- **Loans** — a consumer may hold one pending application at a time. Review is sequential (`STAFF` → `MANAGER` → `ADMIN`); only the final admin approval disburses the principal, and it does so through an immutable ledger deposit.
+- **Loans** — a consumer may hold one pending application at a time. Review is sequential (`STAFF` → `MANAGER`): staff approve the request, the manager's final approval disburses the principal through an immutable ledger deposit. `ADMIN` is oversight only: an administrator sees every application and may decline one at any stage, but cannot approve a loan.
 - **System freeze** — new deposits, withdrawals, transfers, and loan applications/disbursements are blocked; approvals and reversals remain available.
 - **Audit** — approvals, rejections, reversals, KYC decisions, credential events, and settings changes write append-only audit rows with JSONB metadata and the client IP.
 
@@ -163,7 +163,7 @@ All routes are under `/api/v1`.
 | Auth | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout?all_sessions=`, `GET /auth/me`, `PATCH /auth/profile`, `POST /auth/change-password` |
 | Users | `GET/POST /users`, `GET/PATCH /users/{id}`, `POST /users/{id}/reset-password`, `POST /users/{id}/kyc`, `POST /users/{id}/force-logout` |
 | Accounts | `GET/POST /accounts`, `GET /accounts/lookup`, `GET/PATCH /accounts/{id}` |
-| Loans | `GET/POST /loans` (apply is CONSUMER only), `GET /loans/{id}`, `POST /loans/{id}/decision` (STAFF → MANAGER → ADMIN), `POST /loans/{id}/cancel` |
+| Loans | `GET/POST /loans` (apply is CONSUMER only), `GET /loans/{id}`, `POST /loans/{id}/decision` (approve: STAFF → MANAGER; reject: the stage role or ADMIN), `POST /loans/{id}/cancel` |
 | Transactions | `GET /transactions`, `GET /transactions/{id}`, `POST /transactions/deposit`, `/withdraw`, `/transfer`, `POST /transactions/requests/deposit`, `/requests/withdrawal` (consumer), `POST /transactions/{id}/approve`, `/reject`, `/reverse` |
 | Analytics | `GET /analytics/dashboard?days=7..90` |
 | Audit | `GET /audit-logs` (ADMIN only) |

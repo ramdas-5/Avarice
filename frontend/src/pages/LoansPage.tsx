@@ -42,40 +42,50 @@ import {
 
 const PAGE_SIZE = 20;
 
-/** Pending status -> the role that must act next. */
+/** Pending status -> the role that must approve next. */
 const STAGE_ROLE: Partial<Record<LoanStatus, Role>> = {
   SUBMITTED: "STAFF",
   STAFF_APPROVED: "MANAGER",
-  MANAGER_APPROVED: "ADMIN",
 };
 
 const STAGE_LABEL: Partial<Record<LoanStatus, string>> = {
   SUBMITTED: "Staff review",
-  STAFF_APPROVED: "Manager review",
-  MANAGER_APPROVED: "Admin final review",
+  STAFF_APPROVED: "Manager final approval",
+  MANAGER_APPROVED: "Awaiting administrator review",
 };
 
 const ROLE_STAGE: Partial<Record<Role, LoanStatus>> = {
   STAFF: "SUBMITTED",
   MANAGER: "STAFF_APPROVED",
-  ADMIN: "MANAGER_APPROVED",
 };
+
+/** Statuses still waiting for a decision, including the old admin stage. */
+const PENDING_STATUSES: LoanStatus[] = [
+  "SUBMITTED",
+  "STAFF_APPROVED",
+  "MANAGER_APPROVED",
+];
 
 const FILTER_OPTIONS: Array<{ value: "" | LoanStatus; label: string }> = [
   { value: "", label: "All statuses" },
   { value: "SUBMITTED", label: "Awaiting staff" },
   { value: "STAFF_APPROVED", label: "Awaiting manager" },
-  { value: "MANAGER_APPROVED", label: "Awaiting admin" },
+  { value: "MANAGER_APPROVED", label: "Manager approved (legacy)" },
   { value: "APPROVED", label: "Approved" },
   { value: "REJECTED", label: "Rejected" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
-function canDecide(userRole: Role | undefined, loan: Loan): boolean {
+function canApprove(userRole: Role | undefined, loan: Loan): boolean {
   if (!userRole) return false;
   const required = STAGE_ROLE[loan.status];
-  if (!required) return false;
-  return userRole === "ADMIN" || userRole === required;
+  return Boolean(required) && userRole === required;
+}
+
+function canReject(userRole: Role | undefined, loan: Loan): boolean {
+  if (!userRole) return false;
+  if (userRole === "ADMIN") return PENDING_STATUSES.includes(loan.status);
+  return userRole === STAGE_ROLE[loan.status];
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +191,7 @@ function ApplyLoanDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Apply for a loan"
-      description="Applications move through staff, manager, and administrator review. The principal is disbursed only after final approval."
+      description="Applications move through staff review, then manager final approval. The principal is disbursed when the manager approves."
       footer={
         <>
           <Button
@@ -325,7 +335,9 @@ function LoanActions({
   const [error, setError] = useState<string | null>(null);
 
   const isConsumer = user?.role === "CONSUMER";
-  const decidable = canDecide(user?.role, loan);
+  const isAdmin = user?.role === "ADMIN";
+  const decidable = canApprove(user?.role, loan);
+  const rejectable = canReject(user?.role, loan);
   const cancellable = isConsumer && loan.status === "SUBMITTED";
 
   async function invalidate() {
@@ -402,27 +414,27 @@ function LoanActions({
           Details
         </Button>
         {decidable ? (
-          <>
-            <Button
-              size="sm"
-              variant="success"
-              onClick={approve}
-              loading={approving}
-              aria-label={`Approve ${loan.reference_id}`}
-            >
-              <CheckCircle2 aria-hidden="true" className="size-3.5" />
-              {loan.status === "MANAGER_APPROVED" ? "Approve & disburse" : "Approve"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRejectOpen(true)}
-              aria-label={`Reject ${loan.reference_id}`}
-            >
-              <XCircle aria-hidden="true" className="size-3.5" />
-              Reject
-            </Button>
-          </>
+          <Button
+            size="sm"
+            variant="success"
+            onClick={approve}
+            loading={approving}
+            aria-label={`Approve ${loan.reference_id}`}
+          >
+            <CheckCircle2 aria-hidden="true" className="size-3.5" />
+            {loan.status === "STAFF_APPROVED" ? "Approve & disburse" : "Approve"}
+          </Button>
+        ) : null}
+        {rejectable ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setRejectOpen(true)}
+            aria-label={`${isAdmin ? "Decline" : "Reject"} ${loan.reference_id}`}
+          >
+            <XCircle aria-hidden="true" className="size-3.5" />
+            {isAdmin ? "Decline" : "Reject"}
+          </Button>
         ) : null}
         {cancellable ? (
           <Button
@@ -439,9 +451,11 @@ function LoanActions({
       <ReasonDialog
         open={rejectOpen}
         onOpenChange={setRejectOpen}
-        title="Reject this loan application"
+        title={
+          isAdmin ? "Decline this loan application" : "Reject this loan application"
+        }
         description={`Reference ${loan.reference_id} will be closed. No funds will be disbursed.`}
-        confirmLabel="Reject application"
+        confirmLabel={isAdmin ? "Decline application" : "Reject application"}
         placeholder="Explain why this application is being rejected…"
         tone="danger"
         onSubmit={reject}
@@ -573,21 +587,16 @@ function LoanDetailsDialog({
               }
             />
             <ChainRow
-              stage="Manager review"
+              stage="Manager final approval"
               decider={loan.manager_approved_by?.full_name ?? null}
               decidedAt={loan.manager_decided_at}
               note={loan.manager_note}
               pendingLabel={
-                loan.status === "STAFF_APPROVED" ? "Awaiting manager" : "Not reached"
-              }
-            />
-            <ChainRow
-              stage="Admin final approval"
-              decider={loan.admin_approved_by?.full_name ?? null}
-              decidedAt={loan.admin_decided_at}
-              note={loan.admin_note}
-              pendingLabel={
-                loan.status === "MANAGER_APPROVED" ? "Awaiting admin" : "Not reached"
+                loan.status === "SUBMITTED"
+                  ? "Awaiting staff"
+                  : loan.status === "MANAGER_APPROVED"
+                    ? "Approved by an older flow"
+                    : "Awaiting manager"
               }
             />
           </ol>
@@ -624,6 +633,7 @@ export default function LoansPage() {
   const [detailLoan, setDetailLoan] = useState<Loan | null>(null);
 
   const isConsumer = user?.role === "CONSUMER";
+  const isAdmin = user?.role === "ADMIN";
   const myStage = user ? ROLE_STAGE[user.role] : undefined;
 
   const loansQuery = useQuery({
@@ -748,8 +758,10 @@ export default function LoansPage() {
         title="Loans"
         description={
           isConsumer
-            ? "Apply for a loan against verified KYC and track every review stage. Staff, then a manager, then an administrator must approve before funds are disbursed."
-            : "Review consumer loan applications in sequence: staff verify the request, a manager confirms it, and an administrator gives final approval and disburses the principal."
+            ? "Apply for a loan against verified KYC and track every review stage. Staff review the request, then a manager approves it and the principal is disbursed."
+            : isAdmin
+              ? "See every loan application, decision and disbursement. You can decline any application that is still under review. Administrators do not approve loans."
+              : "Review consumer loan applications in sequence: staff verify the request, then a manager gives final approval and disburses the principal."
         }
         actions={
           <div className="flex flex-wrap items-center gap-space-4">
@@ -798,16 +810,22 @@ export default function LoansPage() {
         </span>
         <div className="flex flex-col gap-space-2">
           <p className="text-xs uppercase tracking-[0.12em] text-ink-tertiary">
-            {isConsumer ? "Your applications" : "Awaiting your decision"}
+            {isConsumer
+              ? "Your applications"
+              : isAdmin
+                ? "Applications on file"
+                : "Awaiting your decision"}
           </p>
           <p className="text-4xl font-semibold tracking-tight text-ink-secondary">
-            {isConsumer ? (result?.total ?? 0) : awaiting}
+            {isConsumer || isAdmin ? (result?.total ?? 0) : awaiting}
           </p>
         </div>
         <p className="max-w-xl text-xs leading-relaxed text-ink-tertiary">
           {isConsumer
-            ? "One application may be under review at a time. You can withdraw an application only before staff begin their review. Final approval credits the principal through the ledger."
-            : "Approvals advance the application to the next stage; only the administrator's final approval moves money. Rejecting closes the application and records the reason in the audit log. The queue refreshes every 30 seconds."}
+            ? "One application may be under review at a time. You can withdraw an application only before staff begin their review. The manager's final approval credits the principal through the ledger."
+            : isAdmin
+              ? "You see every application, transaction and audit entry. Declining closes an application and records the reason in the audit log. Administrators cannot approve loans or move money here. The list refreshes every 30 seconds."
+              : "Staff approval sends the application to a manager. Only the manager's final approval moves money. Rejecting closes the application and records the reason in the audit log. The queue refreshes every 30 seconds."}
         </p>
       </div>
 

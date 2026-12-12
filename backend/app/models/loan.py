@@ -1,8 +1,9 @@
 """Consumer loan applications and their sequential review chain.
 
-A consumer submits an application; it then moves through STAFF -> MANAGER ->
-ADMIN approval. Only the ADMIN stage disburses funds, posting an immutable
-DEPOSIT ledger entry so the balance change is never detached from the ledger.
+A consumer submits an application; STAFF reviews it, then MANAGER gives the
+final approval. The manager stage disburses funds, posting an immutable DEPOSIT
+ledger entry so the balance change is never detached from the ledger. ADMIN sees
+every application and may reject one, but never approves.
 """
 
 from __future__ import annotations
@@ -71,7 +72,7 @@ class Loan(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    # Account that receives the principal when the ADMIN gives final approval.
+    # Account that receives the principal at the manager's final approval.
     account_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("bank_accounts.id", ondelete="RESTRICT"),
         nullable=False,
@@ -96,8 +97,9 @@ class Loan(Base):
         server_default=text("'SUBMITTED'"),
     )
 
-    # Three-stage decision trail. Each stage stores its own decider and note so
-    # the audit UI can show exactly who advanced the application.
+    # Decision trail. Each stage stores its own decider and note so the audit UI
+    # can show exactly who advanced the application. The admin_* columns are kept
+    # for older rows and are no longer written.
     staff_approved_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
