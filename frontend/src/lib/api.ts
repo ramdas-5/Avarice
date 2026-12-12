@@ -16,9 +16,12 @@ import type {
   DashboardSummary,
   EmiResult,
   FixedDeposit,
+  KycApplication,
+  KycApplicationDetails,
+  KycApplicationStatus,
   KycDocument,
-  KycDocumentStatus,
   KycDocumentType,
+  KycRequirements,
   KycStatus,
   Loan,
   LoanStatus,
@@ -216,6 +219,26 @@ async function request<T>(
 
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Fetch a binary response (uploaded file) with the same auth handling. */
+async function requestBlob(path: string): Promise<Blob> {
+  const send = () => {
+    const headers = new Headers();
+    if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      headers,
+      credentials: "include",
+    });
+  };
+
+  let response = await send();
+  if (response.status === 401) {
+    const refreshed = await refreshSession();
+    if (refreshed) response = await send();
+  }
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
 }
 
 /** Rotate the refresh cookie and restore the in-memory access token. */
@@ -864,28 +887,68 @@ export const notificationsApi = {
 };
 
 export const kycApi = {
-  list(
-    params: { page?: number; page_size?: number; status?: KycDocumentStatus } = {},
-  ): Promise<Page<KycDocument>> {
-    return request<Page<KycDocument>>(`/kyc-documents${buildQuery(params)}`);
+  requirements(): Promise<KycRequirements> {
+    return request<KycRequirements>("/kyc/requirements");
   },
 
-  submit(payload: {
+  myApplication(): Promise<KycApplication | null> {
+    return request<KycApplication | null>("/kyc/application");
+  },
+
+  saveDetails(payload: KycApplicationDetails): Promise<KycApplication> {
+    return request<KycApplication>("/kyc/application", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  uploadDocument(payload: {
     document_type: KycDocumentType;
-    document_reference: string;
+    document_number?: string;
+    file: File;
   }): Promise<KycDocument> {
-    return request<KycDocument>("/kyc-documents", {
+    const form = new FormData();
+    form.set("document_type", payload.document_type);
+    if (payload.document_number) form.set("document_number", payload.document_number);
+    form.set("file", payload.file);
+    return request<KycDocument>("/kyc/documents", { method: "POST", body: form });
+  },
+
+  deleteDocument(id: string): Promise<MessageResponse> {
+    return request<MessageResponse>(`/kyc/documents/${id}`, { method: "DELETE" });
+  },
+
+  documentFile(id: string): Promise<Blob> {
+    return requestBlob(`/kyc/documents/${id}/file`);
+  },
+
+  submitApplication(payload: {
+    declaration_accepted: boolean;
+    declaration_name: string;
+  }): Promise<KycApplication> {
+    return request<KycApplication>("/kyc/application/submit", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
-  decide(
+  applications(
+    params: {
+      page?: number;
+      page_size?: number;
+      status?: KycApplicationStatus;
+      q?: string;
+    } = {},
+  ): Promise<Page<KycApplication>> {
+    return request<Page<KycApplication>>(`/kyc/applications${buildQuery(params)}`);
+  },
+
+  decideApplication(
     id: string,
     status: "VERIFIED" | "REJECTED",
     note?: string,
-  ): Promise<KycDocument> {
-    return request<KycDocument>(`/kyc-documents/${id}/decision`, {
+  ): Promise<KycApplication> {
+    return request<KycApplication>(`/kyc/applications/${id}/decision`, {
       method: "POST",
       body: JSON.stringify({ status, note }),
     });

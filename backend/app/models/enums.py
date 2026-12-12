@@ -170,11 +170,27 @@ class KycDocumentStatus(enum.StrEnum):
 
 
 class KycDocumentType(enum.StrEnum):
+    AADHAAR_CARD = "AADHAAR_CARD"
+    PAN_CARD = "PAN_CARD"
+    RESIDENTIAL_CERTIFICATE = "RESIDENTIAL_CERTIFICATE"
     PASSPORT = "PASSPORT"
     NATIONAL_ID = "NATIONAL_ID"
     DRIVING_LICENSE = "DRIVING_LICENSE"
     UTILITY_BILL = "UTILITY_BILL"
     OTHER = "OTHER"
+
+
+class KycApplicationStatus(enum.StrEnum):
+    """Lifecycle of the three-step KYC form.
+
+    ``DRAFT`` accepts edits and uploads, ``SUBMITTED`` waits for an officer,
+    and ``REJECTED`` reopens the form so the customer can correct and resubmit.
+    """
+
+    DRAFT = "DRAFT"
+    SUBMITTED = "SUBMITTED"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
 
 
 class BranchStatus(enum.StrEnum):
@@ -314,6 +330,12 @@ KYC_DOCUMENT_TYPE_ENUM = SAEnum(
     values_callable=_values,
     validate_strings=True,
 )
+KYC_APPLICATION_STATUS_ENUM = SAEnum(
+    KycApplicationStatus,
+    name="kyc_application_status",
+    values_callable=_values,
+    validate_strings=True,
+)
 BRANCH_STATUS_ENUM = SAEnum(
     BranchStatus,
     name="branch_status",
@@ -342,6 +364,7 @@ __all__ = [
     "BeneficiaryStatus",
     "KycDocumentStatus",
     "KycDocumentType",
+    "KycApplicationStatus",
     "BranchStatus",
     "LoanInstallmentStatus",
     "SERVICE_REQUEST_TYPE_ENUM",
@@ -357,6 +380,7 @@ __all__ = [
     "BENEFICIARY_STATUS_ENUM",
     "KYC_DOCUMENT_STATUS_ENUM",
     "KYC_DOCUMENT_TYPE_ENUM",
+    "KYC_APPLICATION_STATUS_ENUM",
     "BRANCH_STATUS_ENUM",
     "LOAN_INSTALLMENT_STATUS_ENUM",
     "UserRole",

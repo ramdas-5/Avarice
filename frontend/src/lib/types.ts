@@ -284,12 +284,18 @@ export type ScheduledTransferStatus =
   | "CANCELLED"
   | "FAILED";
 export type KycDocumentType =
+  | "AADHAAR_CARD"
+  | "PAN_CARD"
+  | "RESIDENTIAL_CERTIFICATE"
   | "PASSPORT"
   | "NATIONAL_ID"
   | "DRIVING_LICENSE"
   | "UTILITY_BILL"
   | "OTHER";
 export type KycDocumentStatus = "PENDING" | "VERIFIED" | "REJECTED";
+export type KycApplicationStatus = "DRAFT" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+export type KycGender = "MALE" | "FEMALE" | "OTHER";
+export type KycSourceOfFunds = "SALARY" | "BUSINESS" | "INVESTMENT" | "FAMILY" | "OTHER";
 
 export interface ServiceRequestHistoryEntry {
   id: string;
@@ -410,14 +416,64 @@ export interface AppNotification {
 export interface KycDocument {
   id: string;
   consumer_id: string;
+  application_id: string | null;
   document_type: KycDocumentType;
   document_reference: string;
+  document_number: string | null;
+  file_name: string | null;
+  content_type: string | null;
+  file_size: number | null;
   verification_status: KycDocumentStatus;
   reviewer_note: string | null;
   verified_by_id: string | null;
   verified_at: string | null;
   created_at: string;
   consumer: UserRef | null;
+}
+
+/** Step 1 of the KYC form. */
+export interface KycApplicationDetails {
+  full_name: string;
+  date_of_birth: string;
+  gender: KycGender;
+  father_name: string;
+  phone: string;
+  address_line1: string;
+  address_line2?: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string;
+  occupation: string;
+  annual_income: string;
+  source_of_funds: KycSourceOfFunds;
+  pan_number: string;
+  aadhaar_number: string;
+}
+
+export interface KycApplication extends Partial<KycApplicationDetails> {
+  id: string;
+  consumer_id: string;
+  status: KycApplicationStatus;
+  declaration_accepted: boolean;
+  declaration_name: string | null;
+  declaration_accepted_at: string | null;
+  submitted_at: string | null;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  created_at: string;
+  updated_at: string;
+  consumer: UserRef | null;
+  reviewed_by: UserRef | null;
+  documents: KycDocument[];
+}
+
+export interface KycRequirements {
+  required_documents: KycDocumentType[];
+  optional_documents: KycDocumentType[];
+  max_file_size_mb: number;
+  accepted_file_types: string[];
 }
 
 export interface ScheduledTransfer {

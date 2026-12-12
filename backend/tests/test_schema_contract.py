@@ -32,6 +32,7 @@ MONEY_COLUMNS: dict[str, tuple[str, ...]] = {
     "scheduled_transfers": ("amount",),
     "service_requests": ("amount",),
     "approval_limits": ("minimum_amount", "maximum_amount"),
+    "kyc_applications": ("annual_income",),
 }
 
 
@@ -49,6 +50,7 @@ def test_expected_tables_exist() -> None:
         "beneficiaries",
         "notifications",
         "approval_limits",
+        "kyc_applications",
         "kyc_documents",
         "cards",
         "fixed_deposits",

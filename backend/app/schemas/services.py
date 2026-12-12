@@ -267,8 +267,13 @@ class KycDocumentPublic(BaseModel):
 
     id: uuid.UUID
     consumer_id: uuid.UUID
+    application_id: uuid.UUID | None = None
     document_type: KycDocumentType
     document_reference: str
+    document_number: str | None = None
+    file_name: str | None = None
+    content_type: str | None = None
+    file_size: int | None = None
     verification_status: KycDocumentStatus
     reviewer_note: str | None
     verified_by_id: uuid.UUID | None

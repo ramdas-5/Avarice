@@ -22,6 +22,7 @@ from app.models.enums import (
     CardRequestType,
     CardStatus,
     CardType,
+    KycApplicationStatus,
     KycDocumentStatus,
     KycDocumentType,
     KycStatus,
@@ -37,6 +38,7 @@ from app.models.enums import (
     TransactionType,
     UserRole,
 )
+from app.models.kyc_application import KycApplication
 from app.models.kyc_document import KycDocument
 from app.models.loan import Loan
 from app.models.loan_repayment import LoanRepayment
@@ -59,6 +61,7 @@ __all__ = [
     "Branch",
     "Card",
     "FixedDeposit",
+    "KycApplication",
     "KycDocument",
     "Loan",
     "LoanRepayment",
@@ -92,6 +95,7 @@ __all__ = [
     "BeneficiaryStatus",
     "KycDocumentStatus",
     "KycDocumentType",
+    "KycApplicationStatus",
     "BranchStatus",
     "LoanInstallmentStatus",
 ]
