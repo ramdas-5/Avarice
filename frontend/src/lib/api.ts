@@ -902,14 +902,9 @@ export const kycApi = {
     });
   },
 
-  uploadDocument(payload: {
-    document_type: KycDocumentType;
-    document_number?: string;
-    file: File;
-  }): Promise<KycDocument> {
+  uploadDocument(payload: { document_type: KycDocumentType; file: File }): Promise<KycDocument> {
     const form = new FormData();
     form.set("document_type", payload.document_type);
-    if (payload.document_number) form.set("document_number", payload.document_number);
     form.set("file", payload.file);
     return request<KycDocument>("/kyc/documents", { method: "POST", body: form });
   },

@@ -56,7 +56,6 @@ class KycDocument(Base):
         KYC_DOCUMENT_TYPE_ENUM, nullable=False
     )
     # Number printed on the document (Aadhaar number, PAN, certificate serial).
-    document_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     # Reference to the uploaded file in the bank's document store, or the
     # document serial number for a counter submission.
     document_reference: Mapped[str] = mapped_column(String(120), nullable=False)

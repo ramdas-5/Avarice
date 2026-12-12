@@ -109,7 +109,6 @@ def upgrade() -> None:
     op.create_index("ix_kyc_applications_status", "kyc_applications", ["status"])
 
     op.add_column("kyc_documents", sa.Column("application_id", UUID, nullable=True))
-    op.add_column("kyc_documents", sa.Column("document_number", sa.String(60), nullable=True))
     op.add_column("kyc_documents", sa.Column("file_name", sa.String(255), nullable=True))
     op.add_column("kyc_documents", sa.Column("content_type", sa.String(120), nullable=True))
     op.add_column("kyc_documents", sa.Column("file_size", sa.Integer(), nullable=True))
@@ -137,7 +136,6 @@ def downgrade() -> None:
         "file_size",
         "content_type",
         "file_name",
-        "document_number",
         "application_id",
     ):
         op.drop_column("kyc_documents", column)

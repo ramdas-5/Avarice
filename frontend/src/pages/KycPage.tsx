@@ -66,11 +66,6 @@ const DOCUMENT_LABELS: Record<string, string> = {
   OTHER: "Other document",
 };
 
-const NUMBER_HINTS: Partial<Record<KycDocumentType, string>> = {
-  AADHAAR_CARD: "12-digit Aadhaar number",
-  PAN_CARD: "PAN, for example ABCDE1234F",
-};
-
 const GENDERS: KycGender[] = ["MALE", "FEMALE", "OTHER"];
 const SOURCES: KycSourceOfFunds[] = ["SALARY", "BUSINESS", "INVESTMENT", "FAMILY", "OTHER"];
 const ACCEPTED_FILES = ".pdf,.jpg,.jpeg,.png,.webp";
@@ -217,7 +212,6 @@ function DocumentRow({
         <span className="text-sm font-semibold text-ink-secondary">{documentLabel(documentType)}</span>
         <span className="truncate text-xs text-ink-tertiary">
           {document.file_name ?? "No file"} · {formatDateTime(document.created_at)}
-          {document.document_number ? ` · ${document.document_number}` : ""}
         </span>
       </div>
       <div className="flex items-center gap-space-4">
@@ -283,7 +277,6 @@ function ConsumerKyc() {
   const [error, setError] = useState<string | null>(null);
   const [savingDetails, setSavingDetails] = useState(false);
   const [uploading, setUploading] = useState<KycDocumentType | null>(null);
-  const [numbers, setNumbers] = useState<Partial<Record<KycDocumentType, string>>>({});
   const [declarationChecked, setDeclarationChecked] = useState(false);
   const [signature, setSignature] = useState(user?.full_name ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -371,11 +364,7 @@ function ConsumerKyc() {
     setUploading(type);
     setError(null);
     try {
-      await kycApi.uploadDocument({
-        document_type: type,
-        document_number: numbers[type]?.trim() || undefined,
-        file,
-      });
+      await kycApi.uploadDocument({ document_type: type, file });
       toast({ title: "Document uploaded", description: `${documentLabel(type)} is attached.`, variant: "success" });
       await invalidate();
     } catch (caught) {
@@ -708,8 +697,8 @@ function ConsumerKyc() {
               </CardHeader>
               <CardContent className="flex flex-col gap-space-7">
                 <p className="text-sm text-ink-tertiary">
-                  Required documents are Aadhaar card, PAN card and residential certificate. Add
-                  your document number, then choose a PDF or image file (up to 5 MB).
+                  Required documents are Aadhaar card, PAN card and residential certificate. Choose
+                  a PDF or image file for each one (up to 5 MB).
                 </p>
 
                 {[...REQUIRED_DOCUMENTS, ...OPTIONAL_DOCUMENTS].map((type) => {
@@ -732,34 +721,20 @@ function ConsumerKyc() {
                         {existing ? <StatusBadge value={existing.verification_status} /> : null}
                       </div>
 
-                      <div className="grid gap-space-5 sm:grid-cols-2">
-                        <div className="flex flex-col gap-space-3">
-                          <Label htmlFor={`kyc-number-${type}`}>Document number</Label>
-                          <Input
-                            id={`kyc-number-${type}`}
-                            value={numbers[type] ?? existing?.document_number ?? ""}
-                            maxLength={60}
-                            placeholder={NUMBER_HINTS[type] ?? "Document number"}
-                            onChange={(event) =>
-                              setNumbers((current) => ({ ...current, [type]: event.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className="flex flex-col gap-space-3">
-                          <Label htmlFor={`kyc-file-${type}`}>File</Label>
-                          <input
-                            id={`kyc-file-${type}`}
-                            type="file"
-                            accept={ACCEPTED_FILES}
-                            disabled={uploading !== null}
-                            onChange={(event) => {
-                              const file = event.target.files?.[0];
-                              event.target.value = "";
-                              if (file) void uploadFile(type, file);
-                            }}
-                            className="text-xs text-ink-tertiary file:mr-space-5 file:rounded-sm file:border file:border-border file:bg-surface-muted file:px-space-6 file:py-space-4 file:text-xs file:text-ink-secondary"
-                          />
-                        </div>
+                      <div className="flex flex-col gap-space-3">
+                        <Label htmlFor={`kyc-file-${type}`}>Choose file</Label>
+                        <input
+                          id={`kyc-file-${type}`}
+                          type="file"
+                          accept={ACCEPTED_FILES}
+                          disabled={uploading !== null}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (file) void uploadFile(type, file);
+                          }}
+                          className="text-xs text-ink-tertiary file:mr-space-5 file:rounded-sm file:border file:border-border file:bg-surface-muted file:px-space-6 file:py-space-4 file:text-xs file:text-ink-secondary"
+                        />
                       </div>
 
                       {existing ? (

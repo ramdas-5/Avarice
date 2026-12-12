@@ -419,7 +419,6 @@ export interface KycDocument {
   application_id: string | null;
   document_type: KycDocumentType;
   document_reference: string;
-  document_number: string | null;
   file_name: string | null;
   content_type: string | null;
   file_size: number | null;

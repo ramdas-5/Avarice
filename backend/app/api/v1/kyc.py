@@ -73,8 +73,6 @@ ACCEPTED_FILE_TYPES = (
     "image/png",
     "image/webp",
 )
-_PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
-_DIGITS_RE = re.compile(r"^\d+$")
 _EDITABLE = {KycApplicationStatus.DRAFT, KycApplicationStatus.REJECTED}
 
 
@@ -126,37 +124,6 @@ def _require_editable(application: KycApplication) -> None:
             "KYC_ALREADY_VERIFIED",
             "Your KYC is already verified. No changes are allowed.",
         )
-
-
-def _clean_document_number(
-    document_type: KycDocumentType, value: str | None
-) -> str | None:
-    number = (value or "").strip()
-    if document_type == KycDocumentType.AADHAAR_CARD:
-        compact = "".join(number.split())
-        if not _DIGITS_RE.match(compact) or len(compact) != 12:
-            raise AppError(
-                422,
-                "INVALID_DOCUMENT_NUMBER",
-                "Enter the 12-digit Aadhaar number.",
-            )
-        return compact
-    if document_type == KycDocumentType.PAN_CARD:
-        compact = number.upper()
-        if not _PAN_RE.match(compact):
-            raise AppError(
-                422,
-                "INVALID_DOCUMENT_NUMBER",
-                "Enter a valid PAN, for example ABCDE1234F.",
-            )
-        return compact
-    if not number:
-        return None
-    if len(number) > 60:
-        raise AppError(
-            422, "INVALID_DOCUMENT_NUMBER", "Document number is too long."
-        )
-    return number
 
 
 @router.get("/requirements", response_model=KycRequirements)
@@ -221,7 +188,6 @@ async def upload_my_document(
     actor: ConsumerOnly,
     document_type: Annotated[KycDocumentType, Form()],
     file: Annotated[UploadFile, File()],
-    document_number: Annotated[str | None, Form()] = None,
     session: AsyncSession = Depends(get_db),
 ) -> KycDocumentPublic:
     """Step 2: upload one identity document."""
@@ -254,7 +220,6 @@ async def upload_my_document(
             f"Each file must be {MAX_UPLOAD_BYTES // (1024 * 1024)} MB or smaller.",
         )
 
-    number = _clean_document_number(document_type, document_number)
     file_name = (file.filename or "document").strip()[:255]
 
     # One file per document type: a re-upload replaces the previous file.
@@ -272,8 +237,7 @@ async def upload_my_document(
         consumer_id=actor.id,
         application_id=application.id,
         document_type=document_type,
-        document_reference=(number or file_name)[:120],
-        document_number=number,
+        document_reference=file_name[:120],
         file_name=file_name,
         content_type=content_type,
         file_size=len(data),
