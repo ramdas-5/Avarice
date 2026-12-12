@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
-  Download,
+  Eye,
   FileCheck2,
   FileUp,
   RefreshCw,
@@ -15,6 +15,7 @@ import { ReasonDialog } from "@/components/confirm-reason-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { KycAgreement } from "@/components/kyc/kyc-agreement";
+import { KycDocumentPreview } from "@/components/kyc/kyc-document-preview";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -138,18 +139,6 @@ function formFromApplication(
   };
 }
 
-async function saveFileToDisk(documentId: string, fileName: string | null) {
-  const blob = await kycApi.documentFile(documentId);
-  const url = URL.createObjectURL(blob);
-  const link = window.document.createElement("a");
-  link.href = url;
-  link.download = fileName ?? "kyc-document";
-  window.document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="flex flex-col gap-space-2">
@@ -217,8 +206,8 @@ function DocumentRow({
       <div className="flex items-center gap-space-4">
         <StatusBadge value={document.verification_status} />
         <Button size="sm" variant="outline" onClick={() => onView(document)}>
-          <Download aria-hidden="true" className="size-3.5" />
-          Open
+          <Eye aria-hidden="true" className="size-3.5" />
+          View
         </Button>
       </div>
     </div>
@@ -277,6 +266,7 @@ function ConsumerKyc() {
   const [error, setError] = useState<string | null>(null);
   const [savingDetails, setSavingDetails] = useState(false);
   const [uploading, setUploading] = useState<KycDocumentType | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<KycDocument | null>(null);
   const [declarationChecked, setDeclarationChecked] = useState(false);
   const [signature, setSignature] = useState(user?.full_name ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -419,15 +409,7 @@ function ConsumerKyc() {
   }
 
   async function viewDocument(document: KycDocument) {
-    try {
-      await saveFileToDisk(document.id, document.file_name);
-    } catch (caught) {
-      toast({
-        title: "Could not open the file",
-        description: caught instanceof ApiError ? describeApiError(caught) : "Try again later.",
-        variant: "error",
-      });
-    }
+    setPreviewDocument(document);
   }
 
   return (
@@ -744,8 +726,8 @@ function ConsumerKyc() {
                           </span>
                           <div className="flex items-center gap-space-4">
                             <Button size="sm" variant="outline" onClick={() => viewDocument(existing)}>
-                              <Download aria-hidden="true" className="size-3.5" />
-                              Open
+                              <Eye aria-hidden="true" className="size-3.5" />
+                              View
                             </Button>
                             <Button size="sm" variant="ghost" onClick={() => removeDocument(existing)}>
                               <Trash2 aria-hidden="true" className="size-3.5" />
@@ -838,6 +820,12 @@ function ConsumerKyc() {
           ) : null}
         </div>
       ) : null}
+
+      <KycDocumentPreview
+        document={previewDocument}
+        title={previewDocument ? documentLabel(previewDocument.document_type) : "Document"}
+        onClose={() => setPreviewDocument(null)}
+      />
     </div>
   );
 }
@@ -851,6 +839,7 @@ function OfficerKyc() {
   const [statusFilter, setStatusFilter] = useState<KycApplicationStatus | "">("SUBMITTED");
   const [reviewTarget, setReviewTarget] = useState<KycApplication | null>(null);
   const [rejectTarget, setRejectTarget] = useState<KycApplication | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<KycDocument | null>(null);
 
   const query = useQuery({
     queryKey: ["kyc-applications", statusFilter],
@@ -904,15 +893,7 @@ function OfficerKyc() {
   }
 
   async function viewDocument(document: KycDocument) {
-    try {
-      await saveFileToDisk(document.id, document.file_name);
-    } catch (caught) {
-      toast({
-        title: "Could not open the file",
-        description: caught instanceof ApiError ? describeApiError(caught) : "Try again later.",
-        variant: "error",
-      });
-    }
+    setPreviewDocument(document);
   }
 
   const rows = query.data?.items ?? [];
@@ -1085,6 +1066,12 @@ function OfficerKyc() {
           </div>
         ) : null}
       </Dialog>
+
+      <KycDocumentPreview
+        document={previewDocument}
+        title={previewDocument ? documentLabel(previewDocument.document_type) : "Document"}
+        onClose={() => setPreviewDocument(null)}
+      />
 
       <ReasonDialog
         open={Boolean(rejectTarget)}
