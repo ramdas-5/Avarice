@@ -857,7 +857,9 @@ function OfficerKyc() {
   const canStaffApprove = role === "STAFF" || role === "ADMIN";
   const canFinalApprove = role === "MANAGER" || role === "ADMIN";
   const queryClient = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState<KycApplicationStatus | "">("SUBMITTED");
+  const [statusFilter, setStatusFilter] = useState<KycApplicationStatus | "">(
+    role === "MANAGER" ? "STAFF_APPROVED" : "SUBMITTED",
+  );
   const [reviewTarget, setReviewTarget] = useState<KycApplication | null>(null);
   const [rejectTarget, setRejectTarget] = useState<KycApplication | null>(null);
   const [previewDocument, setPreviewDocument] = useState<KycDocument | null>(null);
