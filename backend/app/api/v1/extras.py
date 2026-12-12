@@ -304,7 +304,13 @@ async def submit_kyc_document(
         ip_address=client_ip(request),
     )
     await session.commit()
-    return KycDocumentPublic.model_validate(document)
+    stored = await session.scalar(
+        select(KycDocument)
+        .options(joinedload(KycDocument.consumer))
+        .where(KycDocument.id == document.id)
+    )
+    assert stored is not None
+    return KycDocumentPublic.model_validate(stored)
 
 
 @router.post("/kyc-documents/{document_id}/decision", response_model=KycDocumentPublic)
@@ -360,11 +366,13 @@ async def decide_kyc_document(
         ip_address=client_ip(request),
     )
     await session.commit()
-    return KycDocumentPublic.model_validate(document)
-
-
-# ---------------------------------------------------------------------------
-# Reports
+    stored = await session.scalar(
+        select(KycDocument)
+        .options(joinedload(KycDocument.consumer))
+        .where(KycDocument.id == document.id)
+    )
+    assert stored is not None
+    return KycDocumentPublic.model_validate(stored)
 # ---------------------------------------------------------------------------
 @router.get("/reports/summary", response_model=ReportSummary)
 async def reports_summary(

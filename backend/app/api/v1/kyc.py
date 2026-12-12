@@ -80,17 +80,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+# Every relation `KycApplicationPublic` reads must be eager-loaded: the session
+# is async, so a lazy load raises instead of fetching the row on demand.
+_APPLICATION_OPTIONS = (
+    selectinload(KycApplication.documents).joinedload(KycDocument.consumer),
+    joinedload(KycApplication.consumer),
+    joinedload(KycApplication.staff_reviewed_by),
+    joinedload(KycApplication.reviewed_by),
+)
+
+
 async def _load_application(
-    session: AsyncSession, consumer_id: uuid.UUID, *, with_consumer: bool = False
+    session: AsyncSession, consumer_id: uuid.UUID
 ) -> KycApplication | None:
-    stmt = (
+    return await session.scalar(
         select(KycApplication)
-        .options(selectinload(KycApplication.documents))
+        .options(*_APPLICATION_OPTIONS)
         .where(KycApplication.consumer_id == consumer_id)
     )
-    if with_consumer:
-        stmt = stmt.options(joinedload(KycApplication.consumer))
-    return await session.scalar(stmt)
 
 
 async def _reload_application(
@@ -100,12 +107,7 @@ async def _reload_application(
 
     application = await session.scalar(
         select(KycApplication)
-        .options(
-            selectinload(KycApplication.documents),
-            joinedload(KycApplication.consumer),
-            joinedload(KycApplication.staff_reviewed_by),
-            joinedload(KycApplication.reviewed_by),
-        )
+        .options(*_APPLICATION_OPTIONS)
         .where(KycApplication.id == application_id)
     )
     assert application is not None
@@ -284,8 +286,13 @@ async def upload_my_document(
         ip_address=client_ip(request),
     )
     await session.commit()
-    await session.refresh(document)
-    return KycDocumentPublic.model_validate(document)
+    stored = await session.scalar(
+        select(KycDocument)
+        .options(joinedload(KycDocument.consumer))
+        .where(KycDocument.id == document.id)
+    )
+    assert stored is not None
+    return KycDocumentPublic.model_validate(stored)
 
 
 @router.delete("/documents/{document_id}", response_model=Message)
@@ -470,12 +477,7 @@ async def list_applications(
         (
             await session.scalars(
                 select(KycApplication)
-                .options(
-                    selectinload(KycApplication.documents),
-                    joinedload(KycApplication.consumer),
-                    joinedload(KycApplication.staff_reviewed_by),
-                    joinedload(KycApplication.reviewed_by),
-                )
+                .options(*_APPLICATION_OPTIONS)
                 .where(*filters)
                 .order_by(KycApplication.submitted_at.desc().nullslast())
                 .offset((page - 1) * page_size)
@@ -499,12 +501,7 @@ async def get_application(
 ) -> KycApplicationPublic:
     application = await session.scalar(
         select(KycApplication)
-        .options(
-            selectinload(KycApplication.documents),
-            joinedload(KycApplication.consumer),
-            joinedload(KycApplication.staff_reviewed_by),
-            joinedload(KycApplication.reviewed_by),
-        )
+        .options(*_APPLICATION_OPTIONS)
         .where(KycApplication.id == application_id)
     )
     if application is None:
