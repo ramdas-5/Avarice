@@ -27,6 +27,7 @@ export interface UserPublic extends UserSummary {
   is_active: boolean;
   must_change_password: boolean;
   kyc_verified_at: string | null;
+  branch_id: string | null;
   created_by_id: string | null;
   created_at: string;
 }
@@ -100,6 +101,19 @@ export interface Transaction {
   approved_by: UserRef | null;
 }
 
+export interface LoanInstallment {
+  id: string;
+  loan_id: string;
+  installment_number: number;
+  amount: string;
+  principal_portion: string;
+  interest_portion: string;
+  due_date: string;
+  payment_date: string | null;
+  status: "PENDING" | "PAID" | "FAILED";
+  transaction_id: string | null;
+}
+
 export interface Loan {
   id: string;
   reference_id: string;
@@ -130,6 +144,8 @@ export interface Loan {
 
   disbursed_at: string | null;
   disbursement_transaction_id: string | null;
+  outstanding_amount: string;
+  repayments: LoanInstallment[];
 
   user: UserRef | null;
   account: AccountRef | null;
@@ -215,4 +231,267 @@ export interface PasswordResetResponse {
 
 export interface MessageResponse {
   message: string;
+}
+
+// ---------------------------------------------------------------------------
+// Service products
+// ---------------------------------------------------------------------------
+export type ServiceRequestType =
+  | "ACCOUNT_FREEZE"
+  | "ACCOUNT_UNFREEZE"
+  | "ACCOUNT_CLOSURE"
+  | "DEBIT_CARD"
+  | "CREDIT_CARD"
+  | "CARD_BLOCK"
+  | "CARD_UNBLOCK"
+  | "KYC_SUBMISSION"
+  | "BILL_PAYMENT"
+  | "FIXED_DEPOSIT"
+  | "RECURRING_DEPOSIT"
+  | "SERVICE_REQUEST";
+
+export type ServiceRequestStatus =
+  | "PENDING"
+  | "UNDER_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "FAILED";
+
+export type CardType = "DEBIT" | "CREDIT";
+export type CardStatus = "ACTIVE" | "BLOCKED" | "EXPIRED" | "CLOSED";
+export type BillType =
+  | "ELECTRICITY"
+  | "WATER"
+  | "INTERNET"
+  | "PHONE"
+  | "INSURANCE"
+  | "OTHER";
+export type BillStatus = "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED" | "FAILED";
+export type TermDepositStatus =
+  | "PENDING"
+  | "ACTIVE"
+  | "MATURED"
+  | "CLOSED"
+  | "REJECTED"
+  | "CANCELLED";
+export type ScheduleFrequency = "ONCE" | "DAILY" | "WEEKLY" | "MONTHLY";
+export type ScheduledTransferStatus =
+  | "SCHEDULED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "FAILED";
+export type KycDocumentType =
+  | "PASSPORT"
+  | "NATIONAL_ID"
+  | "DRIVING_LICENSE"
+  | "UTILITY_BILL"
+  | "OTHER";
+export type KycDocumentStatus = "PENDING" | "VERIFIED" | "REJECTED";
+
+export interface ServiceRequestHistoryEntry {
+  id: string;
+  action: string;
+  remarks: string | null;
+  performed_by_id: string | null;
+  created_at: string;
+}
+
+export interface ServiceRequest {
+  id: string;
+  reference_id: string;
+  consumer_id: string;
+  account_id: string | null;
+  request_type: ServiceRequestType;
+  amount: string | null;
+  description: string;
+  payload: Record<string, unknown>;
+  status: ServiceRequestStatus;
+  escalated: boolean;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  officer_note: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  consumer: UserRef | null;
+  account: AccountRef | null;
+  reviewed_by: UserRef | null;
+  history: ServiceRequestHistoryEntry[];
+}
+
+export interface Card {
+  id: string;
+  consumer_id: string;
+  account_id: string;
+  card_type: CardType;
+  masked_card_number: string;
+  expiry_date: string;
+  status: CardStatus;
+  issued_at: string;
+  consumer: UserRef | null;
+  account: AccountRef | null;
+}
+
+export interface FixedDeposit {
+  id: string;
+  reference_id: string;
+  consumer_id: string;
+  account_id: string;
+  principal_amount: string;
+  interest_rate: string;
+  duration_months: number;
+  maturity_amount: string;
+  maturity_date: string;
+  status: TermDepositStatus;
+  request_id: string | null;
+  funding_transaction_id: string | null;
+  created_at: string;
+  consumer: UserRef | null;
+  account: AccountRef | null;
+}
+
+export interface RecurringDeposit {
+  id: string;
+  reference_id: string;
+  consumer_id: string;
+  account_id: string;
+  monthly_amount: string;
+  interest_rate: string;
+  duration_months: number;
+  maturity_amount: string;
+  installments_paid: number;
+  next_installment_date: string | null;
+  status: TermDepositStatus;
+  request_id: string | null;
+  created_at: string;
+  consumer: UserRef | null;
+  account: AccountRef | null;
+}
+
+export interface BillPayment {
+  id: string;
+  reference_id: string;
+  consumer_id: string;
+  account_id: string;
+  biller_name: string;
+  bill_type: BillType;
+  amount: string;
+  status: BillStatus;
+  request_id: string | null;
+  transaction_id: string | null;
+  created_at: string;
+  consumer: UserRef | null;
+  account: AccountRef | null;
+}
+
+export interface Beneficiary {
+  id: string;
+  consumer_id: string;
+  beneficiary_name: string;
+  account_number: string;
+  bank_name: string;
+  status: "ACTIVE" | "INACTIVE";
+  created_at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string;
+  category: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface KycDocument {
+  id: string;
+  consumer_id: string;
+  document_type: KycDocumentType;
+  document_reference: string;
+  verification_status: KycDocumentStatus;
+  reviewer_note: string | null;
+  verified_by_id: string | null;
+  verified_at: string | null;
+  created_at: string;
+  consumer: UserRef | null;
+}
+
+export interface ScheduledTransfer {
+  id: string;
+  reference_id: string;
+  consumer_id: string;
+  sender_account_id: string;
+  receiver_account_id: string;
+  amount: string;
+  description: string | null;
+  scheduled_at: string;
+  frequency: ScheduleFrequency;
+  status: ScheduledTransferStatus;
+  last_run_at: string | null;
+  last_transaction_id: string | null;
+  created_at: string;
+  sender_account: AccountRef | null;
+  receiver_account: AccountRef | null;
+}
+
+export interface Branch {
+  id: string;
+  branch_name: string;
+  branch_code: string;
+  address: string | null;
+  status: "ACTIVE" | "INACTIVE";
+  created_at: string;
+}
+
+export interface ApprovalLimit {
+  id: string;
+  user_id: string | null;
+  role: Role;
+  request_type: ServiceRequestType;
+  minimum_amount: string;
+  maximum_amount: string;
+  branch_id: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ReportSummary {
+  totals: {
+    requests_total: number;
+    requests_pending: number;
+    requests_completed: number;
+    requests_rejected: number;
+    loans_total: number;
+    loans_approved: number;
+    loans_rejected: number;
+    loans_disbursed: string;
+    loans_outstanding: string;
+    fixed_deposits_active: number;
+    fixed_deposits_principal: string;
+    recurring_deposits_active: number;
+    recurring_deposits_monthly: string;
+    cards_total: number;
+    cards_active: number;
+    decided_last_period: number;
+    escalated_last_period: number;
+  };
+  request_types: Array<{ key: string; count: number }>;
+  branches: Array<{
+    branch_id: string;
+    branch_name: string;
+    branch_code: string;
+    consumers: number;
+    accounts: number;
+    total_balance: string;
+  }>;
+}
+
+export interface EmiResult {
+  monthly_payment: string;
+  total_payable: string;
+  total_interest: string;
 }

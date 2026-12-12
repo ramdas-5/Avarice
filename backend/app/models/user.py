@@ -15,6 +15,7 @@ from app.models.enums import KYC_STATUS_ENUM, USER_ROLE_ENUM, KycStatus, UserRol
 if TYPE_CHECKING:
     from app.models.audit_log import AuditLog
     from app.models.bank_account import BankAccount
+    from app.models.branch import Branch
     from app.models.refresh_token import RefreshToken
     from app.models.transaction import Transaction
 
@@ -29,6 +30,7 @@ class User(Base):
         Index("ix_users_created_by_id", "created_by_id"),
         Index("ix_users_kyc_status", "kyc_status"),
         Index("ix_users_kyc_verified_by_id", "kyc_verified_by_id"),
+        Index("ix_users_branch_id", "branch_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -77,6 +79,11 @@ class User(Base):
         Integer, nullable=False, default=0, server_default=text("0")
     )
 
+    # Branch assignment drives branch-level isolation for managers and staff.
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("branches.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
@@ -90,6 +97,7 @@ class User(Base):
         "BankAccount",
         back_populates="user",
     )
+    branch: Mapped[Branch | None] = relationship("Branch", back_populates="members")
     created_by: Mapped[User | None] = relationship(
         "User",
         back_populates="created_users",

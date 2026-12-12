@@ -32,6 +32,7 @@ from app.models.enums import LOAN_STATUS_ENUM, LoanStatus
 
 if TYPE_CHECKING:
     from app.models.bank_account import BankAccount
+    from app.models.loan_repayment import LoanRepayment
     from app.models.transaction import Transaction
     from app.models.user import User
 
@@ -43,6 +44,7 @@ class Loan(Base):
         CheckConstraint("term_months > 0", name="term_positive"),
         CheckConstraint("annual_interest_rate >= 0", name="interest_non_negative"),
         CheckConstraint("monthly_payment >= 0", name="payment_non_negative"),
+        CheckConstraint("outstanding_amount >= 0", name="outstanding_non_negative"),
         Index("ix_loans_user_id", "user_id"),
         Index("ix_loans_status", "status"),
         Index("ix_loans_status_created_at", "status", "created_at"),
@@ -132,6 +134,12 @@ class Loan(Base):
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Remaining principal. Set when the loan is disbursed and reduced by each
+    # settled EMI; it never moves without a matching repayment row.
+    outstanding_amount: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000"), server_default=text("0.0000")
+    )
+
     disbursed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -165,6 +173,12 @@ class Loan(Base):
     rejected_by: Mapped[User | None] = relationship("User", foreign_keys=[rejected_by_id])
     disbursement_transaction: Mapped[Transaction | None] = relationship(
         "Transaction", foreign_keys=[disbursement_transaction_id]
+    )
+    repayments: Mapped[list[LoanRepayment]] = relationship(
+        "LoanRepayment",
+        back_populates="loan",
+        cascade="all, delete-orphan",
+        order_by="LoanRepayment.installment_number",
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

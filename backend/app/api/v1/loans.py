@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -15,6 +16,7 @@ from app.db.session import get_db
 from app.models import Loan, LoanStatus, User, UserRole
 from app.schemas.common import Page
 from app.schemas.loan import LoanApplyRequest, LoanDecisionRequest, LoanPublic
+from app.schemas.services import EmiCalculatorRequest, EmiCalculatorResponse
 from app.services import loans
 from app.services.audit import client_ip
 
@@ -76,6 +78,24 @@ async def list_loans(
     )
 
 
+@router.post("/emi-calculator", response_model=EmiCalculatorResponse)
+async def calculate_emi(
+    payload: EmiCalculatorRequest,
+    _: User = Depends(get_ready_user),
+) -> EmiCalculatorResponse:
+    """Stateless EMI calculator. Uses the same amortization as the loan service."""
+
+    payment = loans.calculate_monthly_payment(
+        payload.principal, payload.annual_interest_rate, payload.term_months
+    )
+    total = (payment * payload.term_months).quantize(Decimal("0.0001"))
+    return EmiCalculatorResponse(
+        monthly_payment=payment,
+        total_payable=total,
+        total_interest=(total - payload.principal).quantize(Decimal("0.0001")),
+    )
+
+
 @router.post("", response_model=LoanPublic, status_code=201)
 async def apply_for_loan(
     payload: LoanApplyRequest,
@@ -122,6 +142,26 @@ async def decide_loan(
         loan_id=loan_id,
         action=payload.action,
         note=payload.note,
+        ip_address=client_ip(request),
+    )
+    return LoanPublic.model_validate(loan)
+
+
+@router.post(
+    "/{loan_id}/repayments/{installment_number}/pay", response_model=LoanPublic
+)
+async def repay_installment(
+    loan_id: uuid.UUID,
+    installment_number: int,
+    request: Request,
+    actor: Applicant,
+    session: AsyncSession = Depends(get_db),
+) -> LoanPublic:
+    loan = await loans.repay_installment(
+        session,
+        actor=actor,
+        loan_id=loan_id,
+        installment_number=installment_number,
         ip_address=client_ip(request),
     )
     return LoanPublic.model_validate(loan)

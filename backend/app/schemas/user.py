@@ -26,6 +26,7 @@ class UserPublic(UserSummary):
     is_active: bool
     must_change_password: bool
     kyc_verified_at: datetime | None
+    branch_id: uuid.UUID | None = None
     created_by_id: uuid.UUID | None
     created_at: datetime
 
@@ -35,6 +36,7 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
     role: UserRole = UserRole.CONSUMER
+    branch_id: uuid.UUID | None = None
     temporary_password: str | None = Field(default=None, min_length=12, max_length=128)
 
     @field_validator("email")
@@ -93,6 +95,7 @@ class ProfileUpdate(BaseModel):
 class UserUpdate(ProfileUpdate):
     role: UserRole | None = None
     is_active: bool | None = None
+    branch_id: uuid.UUID | None = None
 
 
 class KycUpdate(BaseModel):

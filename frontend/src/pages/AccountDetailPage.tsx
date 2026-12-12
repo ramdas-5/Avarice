@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   ClipboardList,
+  Download,
   Landmark,
   Send,
   Settings2,
@@ -33,9 +34,93 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
-import { accountsApi, ApiError, transactionsApi } from "@/lib/api";
+import { accountsApi, ApiError, statementApi, transactionsApi } from "@/lib/api";
 import type { Account, AccountStatus, Transaction } from "@/lib/types";
 import { formatDate, formatDateTime, formatMoney, humanize } from "@/lib/utils";
+
+function StatementDialog({
+  accountId,
+  open,
+  onOpenChange,
+}: {
+  accountId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { toast } = useToast();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState<"pdf" | "csv" | null>(null);
+
+  async function download(format: "pdf" | "csv") {
+    setBusy(format);
+    try {
+      await statementApi.download(accountId, {
+        date_from: from || undefined,
+        date_to: to || undefined,
+        format,
+      });
+      toast({
+        title: "Statement downloaded",
+        description: `Saved as ${format.toUpperCase()} for the selected period.`,
+        variant: "success",
+      });
+    } catch (caught) {
+      toast({
+        title: "Download failed",
+        description: caught instanceof ApiError ? caught.message : "Try again later.",
+        variant: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Download statement"
+      description="Choose a period, then download the ledger statement as PDF or CSV. Leave the dates empty for the full history."
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
+            Close
+          </Button>
+          <Button variant="outline" onClick={() => download("csv")} loading={busy === "csv"}>
+            CSV
+          </Button>
+          <Button onClick={() => download("pdf")} loading={busy === "pdf"}>
+            <Download aria-hidden="true" className="size-4" />
+            PDF
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-space-6 sm:grid-cols-2">
+        <div className="flex flex-col gap-space-4">
+          <Label htmlFor="statement-from">From</Label>
+          <Input
+            id="statement-from"
+            type="date"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-space-4">
+          <Label htmlFor="statement-to">To</Label>
+          <Input
+            id="statement-to"
+            type="date"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+}
 
 function ManageAccountDialog({
   account,
@@ -163,6 +248,7 @@ export default function AccountDetailPage() {
   const [requestMode, setRequestMode] = useState<"deposit" | "withdraw" | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  const [statementOpen, setStatementOpen] = useState(false);
   const [selected, setSelected] = useState<Transaction | null>(null);
 
   const accountQuery = useQuery({
@@ -350,6 +436,10 @@ export default function AccountDetailPage() {
                 Manage
               </Button>
             ) : null}
+            <Button variant="outline" size="sm" onClick={() => setStatementOpen(true)}>
+              <Download aria-hidden="true" className="size-4" />
+              Statement
+            </Button>
           </>
         }
       />
@@ -485,6 +575,11 @@ export default function AccountDetailPage() {
         account={account}
         open={manageOpen}
         onOpenChange={setManageOpen}
+      />
+      <StatementDialog
+        accountId={account.id}
+        open={statementOpen}
+        onOpenChange={setStatementOpen}
       />
       <TransactionDetailDialog
         transaction={selected}

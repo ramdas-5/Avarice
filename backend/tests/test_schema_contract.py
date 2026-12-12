@@ -24,7 +24,14 @@ from app.models.enums import (
 MONEY_COLUMNS: dict[str, tuple[str, ...]] = {
     "bank_accounts": ("balance", "daily_transfer_limit"),
     "transactions": ("amount",),
-    "loans": ("amount", "monthly_payment"),
+    "loans": ("amount", "monthly_payment", "outstanding_amount"),
+    "loan_repayments": ("amount", "principal_portion", "interest_portion"),
+    "fixed_deposits": ("principal_amount", "maturity_amount"),
+    "recurring_deposits": ("monthly_amount", "maturity_amount"),
+    "bill_payments": ("amount",),
+    "scheduled_transfers": ("amount",),
+    "service_requests": ("amount",),
+    "approval_limits": ("minimum_amount", "maximum_amount"),
 }
 
 
@@ -37,6 +44,19 @@ def test_expected_tables_exist() -> None:
         "refresh_tokens",
         "system_settings",
         "loans",
+        "loan_repayments",
+        "branches",
+        "beneficiaries",
+        "notifications",
+        "approval_limits",
+        "kyc_documents",
+        "cards",
+        "fixed_deposits",
+        "recurring_deposits",
+        "bill_payments",
+        "scheduled_transfers",
+        "service_requests",
+        "service_request_history",
     }
 
 

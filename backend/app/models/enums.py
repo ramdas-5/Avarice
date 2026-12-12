@@ -60,6 +60,134 @@ class LoanStatus(enum.StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class ServiceRequestType(enum.StrEnum):
+    """Consumer service requests handled by the approval engine.
+
+    Cash movements (deposit, withdrawal, transfer) keep their own ledger-driven
+    approval flow; these are the non-cash services that need an officer
+    decision.
+    """
+
+    ACCOUNT_FREEZE = "ACCOUNT_FREEZE"
+    ACCOUNT_UNFREEZE = "ACCOUNT_UNFREEZE"
+    ACCOUNT_CLOSURE = "ACCOUNT_CLOSURE"
+    DEBIT_CARD = "DEBIT_CARD"
+    CREDIT_CARD = "CREDIT_CARD"
+    CARD_BLOCK = "CARD_BLOCK"
+    CARD_UNBLOCK = "CARD_UNBLOCK"
+    KYC_SUBMISSION = "KYC_SUBMISSION"
+    BILL_PAYMENT = "BILL_PAYMENT"
+    FIXED_DEPOSIT = "FIXED_DEPOSIT"
+    RECURRING_DEPOSIT = "RECURRING_DEPOSIT"
+    SERVICE_REQUEST = "SERVICE_REQUEST"
+
+
+class ServiceRequestStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class RequestAuthority(enum.StrEnum):
+    """Result of checking a decider against the configured approval limits."""
+
+    WITHIN_LIMIT = "WITHIN_LIMIT"
+    EXCEEDS_LIMIT = "EXCEEDS_LIMIT"
+
+
+class CardType(enum.StrEnum):
+    DEBIT = "DEBIT"
+    CREDIT = "CREDIT"
+
+
+class CardStatus(enum.StrEnum):
+    ACTIVE = "ACTIVE"
+    BLOCKED = "BLOCKED"
+    EXPIRED = "EXPIRED"
+    CLOSED = "CLOSED"
+
+
+class CardRequestType(enum.StrEnum):
+    ISSUE = "ISSUE"
+    BLOCK = "BLOCK"
+    UNBLOCK = "UNBLOCK"
+
+
+class BillType(enum.StrEnum):
+    ELECTRICITY = "ELECTRICITY"
+    WATER = "WATER"
+    INTERNET = "INTERNET"
+    PHONE = "PHONE"
+    INSURANCE = "INSURANCE"
+    OTHER = "OTHER"
+
+
+class BillStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+    FAILED = "FAILED"
+
+
+class ScheduleFrequency(enum.StrEnum):
+    ONCE = "ONCE"
+    DAILY = "DAILY"
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+
+
+class ScheduledTransferStatus(enum.StrEnum):
+    SCHEDULED = "SCHEDULED"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+    FAILED = "FAILED"
+
+
+class TermDepositStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    MATURED = "MATURED"
+    CLOSED = "CLOSED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class BeneficiaryStatus(enum.StrEnum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+
+
+class KycDocumentStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class KycDocumentType(enum.StrEnum):
+    PASSPORT = "PASSPORT"
+    NATIONAL_ID = "NATIONAL_ID"
+    DRIVING_LICENSE = "DRIVING_LICENSE"
+    UTILITY_BILL = "UTILITY_BILL"
+    OTHER = "OTHER"
+
+
+class BranchStatus(enum.StrEnum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+
+
+class LoanInstallmentStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    PAID = "PAID"
+    FAILED = "FAILED"
+
+
 def _values(enum_cls: type[enum.Enum]) -> list[str]:
     """Persist `.value` (not `.name`) strings in native Postgres enums."""
 
@@ -108,8 +236,129 @@ LOAN_STATUS_ENUM = SAEnum(
     values_callable=_values,
     validate_strings=True,
 )
+SERVICE_REQUEST_TYPE_ENUM = SAEnum(
+    ServiceRequestType,
+    name="service_request_type",
+    values_callable=_values,
+    validate_strings=True,
+)
+SERVICE_REQUEST_STATUS_ENUM = SAEnum(
+    ServiceRequestStatus,
+    name="service_request_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+CARD_TYPE_ENUM = SAEnum(
+    CardType,
+    name="card_type",
+    values_callable=_values,
+    validate_strings=True,
+)
+CARD_STATUS_ENUM = SAEnum(
+    CardStatus,
+    name="card_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+CARD_REQUEST_TYPE_ENUM = SAEnum(
+    CardRequestType,
+    name="card_request_type",
+    values_callable=_values,
+    validate_strings=True,
+)
+BILL_TYPE_ENUM = SAEnum(
+    BillType,
+    name="bill_type",
+    values_callable=_values,
+    validate_strings=True,
+)
+BILL_STATUS_ENUM = SAEnum(
+    BillStatus,
+    name="bill_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+SCHEDULE_FREQUENCY_ENUM = SAEnum(
+    ScheduleFrequency,
+    name="schedule_frequency",
+    values_callable=_values,
+    validate_strings=True,
+)
+SCHEDULED_TRANSFER_STATUS_ENUM = SAEnum(
+    ScheduledTransferStatus,
+    name="scheduled_transfer_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+TERM_DEPOSIT_STATUS_ENUM = SAEnum(
+    TermDepositStatus,
+    name="term_deposit_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+BENEFICIARY_STATUS_ENUM = SAEnum(
+    BeneficiaryStatus,
+    name="beneficiary_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+KYC_DOCUMENT_STATUS_ENUM = SAEnum(
+    KycDocumentStatus,
+    name="kyc_document_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+KYC_DOCUMENT_TYPE_ENUM = SAEnum(
+    KycDocumentType,
+    name="kyc_document_type",
+    values_callable=_values,
+    validate_strings=True,
+)
+BRANCH_STATUS_ENUM = SAEnum(
+    BranchStatus,
+    name="branch_status",
+    values_callable=_values,
+    validate_strings=True,
+)
+LOAN_INSTALLMENT_STATUS_ENUM = SAEnum(
+    LoanInstallmentStatus,
+    name="loan_installment_status",
+    values_callable=_values,
+    validate_strings=True,
+)
 
 __all__ = [
+    "ServiceRequestType",
+    "ServiceRequestStatus",
+    "RequestAuthority",
+    "CardType",
+    "CardStatus",
+    "CardRequestType",
+    "BillType",
+    "BillStatus",
+    "ScheduleFrequency",
+    "ScheduledTransferStatus",
+    "TermDepositStatus",
+    "BeneficiaryStatus",
+    "KycDocumentStatus",
+    "KycDocumentType",
+    "BranchStatus",
+    "LoanInstallmentStatus",
+    "SERVICE_REQUEST_TYPE_ENUM",
+    "SERVICE_REQUEST_STATUS_ENUM",
+    "CARD_TYPE_ENUM",
+    "CARD_STATUS_ENUM",
+    "CARD_REQUEST_TYPE_ENUM",
+    "BILL_TYPE_ENUM",
+    "BILL_STATUS_ENUM",
+    "SCHEDULE_FREQUENCY_ENUM",
+    "SCHEDULED_TRANSFER_STATUS_ENUM",
+    "TERM_DEPOSIT_STATUS_ENUM",
+    "BENEFICIARY_STATUS_ENUM",
+    "KYC_DOCUMENT_STATUS_ENUM",
+    "KYC_DOCUMENT_TYPE_ENUM",
+    "BRANCH_STATUS_ENUM",
+    "LOAN_INSTALLMENT_STATUS_ENUM",
     "UserRole",
     "AccountType",
     "AccountStatus",

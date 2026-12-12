@@ -560,6 +560,89 @@ async def create_loan_disbursement(
     )
 
 
+async def post_debit(
+    session: AsyncSession,
+    *,
+    actor: User,
+    account_id: uuid.UUID,
+    amount: Decimal,
+    description: str,
+    idempotency_key: str,
+    ip_address: str | None,
+) -> Transaction:
+    """Debit an account through the immutable ledger, without committing.
+
+    Product services (term deposits, bills, EMI repayment) own the commit
+    boundary so the product row, the ledger entry, and the notification land in
+    the same database transaction. The key makes a retry idempotent.
+    """
+
+    existing = await session.scalar(
+        select(Transaction)
+        .where(Transaction.idempotency_key == idempotency_key)
+        .options(*TRANSACTION_OPTIONS)
+    )
+    if existing is not None:
+        return existing
+
+    accounts = await _lock_accounts(session, {account_id})
+    account = accounts[account_id]
+    _assert_account_usable(account, label="Source")
+    if account.balance < amount:
+        raise AppError(409, "INSUFFICIENT_FUNDS", "The account has insufficient funds.")
+
+    return await _create_entry(
+        session,
+        actor=actor,
+        transaction_type=TransactionType.WITHDRAWAL,
+        amount=amount,
+        from_account=account,
+        to_account=None,
+        idempotency_key=idempotency_key,
+        status=TransactionStatus.COMPLETED,
+        description=description,
+        ip_address=ip_address,
+    )
+
+
+async def post_credit(
+    session: AsyncSession,
+    *,
+    actor: User,
+    account_id: uuid.UUID,
+    amount: Decimal,
+    description: str,
+    idempotency_key: str,
+    ip_address: str | None,
+) -> Transaction:
+    """Credit an account through the immutable ledger, without committing."""
+
+    existing = await session.scalar(
+        select(Transaction)
+        .where(Transaction.idempotency_key == idempotency_key)
+        .options(*TRANSACTION_OPTIONS)
+    )
+    if existing is not None:
+        return existing
+
+    accounts = await _lock_accounts(session, {account_id})
+    account = accounts[account_id]
+    _assert_account_usable(account, label="Destination")
+
+    return await _create_entry(
+        session,
+        actor=actor,
+        transaction_type=TransactionType.DEPOSIT,
+        amount=amount,
+        from_account=None,
+        to_account=account,
+        idempotency_key=idempotency_key,
+        status=TransactionStatus.COMPLETED,
+        description=description,
+        ip_address=ip_address,
+    )
+
+
 async def approve_transaction(
     session: AsyncSession,
     *,

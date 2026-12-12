@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import LoanStatus
 from app.schemas.account import AccountRef
+from app.schemas.services import LoanInstallmentPublic
 from app.schemas.transaction import UserRef
 
 LoanAmount = Annotated[
@@ -71,6 +72,8 @@ class LoanPublic(BaseModel):
 
     disbursed_at: datetime | None
     disbursement_transaction_id: uuid.UUID | None
+    outstanding_amount: Decimal
+    repayments: list[LoanInstallmentPublic] = Field(default_factory=list)
 
     user: UserRef | None = None
     account: AccountRef | None = None

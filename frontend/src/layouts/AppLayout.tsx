@@ -1,16 +1,26 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   Banknote,
+  BarChart3,
+  Bell,
+  Building2,
+  CalendarClock,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
+  CreditCard,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
+  PiggyBank,
   ScrollText,
   Settings,
   ShieldCheck,
   UserRound,
+  UserRoundPlus,
   Users,
   Wallet,
   X,
@@ -22,6 +32,7 @@ import { Brand, BrandFooter } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
+import { notificationsApi } from "@/lib/api";
 import type { Role } from "@/lib/types";
 import { cn, humanize, initials } from "@/lib/utils";
 
@@ -65,6 +76,53 @@ const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
         icon: Banknote,
         roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
       },
+      {
+        to: "/deposits",
+        label: "Term deposits",
+        icon: PiggyBank,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/cards",
+        label: "Cards",
+        icon: CreditCard,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/scheduled-transfers",
+        label: "Scheduled transfers",
+        icon: CalendarClock,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+    ],
+  },
+  {
+    label: "Service desk",
+    items: [
+      {
+        to: "/requests",
+        label: "Requests",
+        icon: ClipboardList,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/notifications",
+        label: "Notifications",
+        icon: Bell,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/beneficiaries",
+        label: "Payees",
+        icon: UserRoundPlus,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
+      {
+        to: "/kyc",
+        label: "KYC",
+        icon: ShieldCheck,
+        roles: ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+      },
     ],
   },
   {
@@ -87,6 +145,24 @@ const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Administration",
     items: [
+      {
+        to: "/reports",
+        label: "Reports",
+        icon: BarChart3,
+        roles: ["ADMIN", "MANAGER"],
+      },
+      {
+        to: "/branches",
+        label: "Branches",
+        icon: Building2,
+        roles: ["ADMIN"],
+      },
+      {
+        to: "/approval-limits",
+        label: "Approval limits",
+        icon: Gauge,
+        roles: ["ADMIN"],
+      },
       {
         to: "/audit",
         label: "Audit log",
@@ -120,6 +196,14 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const unreadQuery = useQuery({
+    queryKey: ["notifications", "unread"],
+    queryFn: () => notificationsApi.unreadCount(),
+    refetchInterval: 60_000,
+    enabled: Boolean(user),
+  });
+  const unread = unreadQuery.data?.unread ?? 0;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -246,6 +330,11 @@ export default function AppLayout() {
                               className={cn("size-4", isActive ? "text-brand-accent" : "text-ink-tertiary")}
                             />
                             <span className="flex-1">{item.label}</span>
+                            {item.to === "/notifications" && unread > 0 ? (
+                              <span className="rounded-sm bg-brand-accent/20 px-space-3 py-0.5 text-[10px] font-semibold text-brand-accent">
+                                {unread > 99 ? "99+" : unread}
+                              </span>
+                            ) : null}
                             {isActive ? (
                               <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-accent" />
                             ) : null}

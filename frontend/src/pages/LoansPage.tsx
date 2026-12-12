@@ -4,10 +4,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Banknote,
+  Calculator,
   CheckCircle2,
   FileText,
   RefreshCw,
   ShieldCheck,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -32,7 +34,7 @@ import {
   describeApiError,
   loansApi,
 } from "@/lib/api";
-import type { Loan, LoanStatus, Role } from "@/lib/types";
+import type { EmiResult, Loan, LoanStatus, Role } from "@/lib/types";
 import {
   formatDate,
   formatDateTime,
@@ -496,12 +498,213 @@ function ChainRow({
   );
 }
 
+function RepaymentPanel({
+  loan,
+  canPay,
+  onUpdated,
+}: {
+  loan: Loan;
+  canPay: boolean;
+  onUpdated: (loan: Loan) => void;
+}) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (loan.repayments.length === 0) return null;
+
+  async function pay(installmentNumber: number) {
+    setBusy(installmentNumber);
+    setError(null);
+    try {
+      const updated = await loansApi.repay(loan.id, installmentNumber);
+      onUpdated(updated);
+      toast({
+        title: "Installment paid",
+        description: `Installment ${installmentNumber} was settled from the disbursement account.`,
+        variant: "success",
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["loans"] }),
+        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+      ]);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? describeApiError(caught) : "Payment failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-space-5">
+      <div className="flex flex-wrap items-center justify-between gap-space-4">
+        <h3 className="text-sm font-semibold text-ink-secondary">Repayment schedule</h3>
+        <span className="text-xs text-ink-tertiary">
+          Outstanding principal {formatMoney(loan.outstanding_amount)}
+        </span>
+      </div>
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      <ol className="flex max-h-80 flex-col gap-space-3 overflow-y-auto pr-space-3">
+        {loan.repayments.map((installment) => (
+          <li
+            key={installment.id}
+            className="flex flex-wrap items-center justify-between gap-space-4 rounded-md border border-border bg-surface-muted p-space-6"
+          >
+            <div className="flex flex-col gap-space-2">
+              <span className="text-sm text-ink-secondary">
+                #{installment.installment_number} · {formatMoney(installment.amount)}
+              </span>
+              <span className="text-xs text-ink-tertiary">
+                Due {formatDate(installment.due_date)} · principal{" "}
+                {formatMoney(installment.principal_portion)}
+              </span>
+            </div>
+            <div className="flex items-center gap-space-4">
+              <StatusBadge value={installment.status} />
+              {canPay && installment.status === "PENDING" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => pay(installment.installment_number)}
+                  loading={busy === installment.installment_number}
+                >
+                  <Wallet aria-hidden="true" className="size-3.5" />
+                  Pay
+                </Button>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function EmiCalculatorDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [principal, setPrincipal] = useState("10000");
+  const [rate, setRate] = useState("12");
+  const [term, setTerm] = useState("12");
+  const [result, setResult] = useState<EmiResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function calculate() {
+    setBusy(true);
+    setError(null);
+    try {
+      const computed = await loansApi.emi({
+        principal,
+        annual_interest_rate: (Number(rate) / 100).toFixed(4),
+        term_months: Number(term),
+      });
+      setResult(computed);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? describeApiError(caught) : "Calculation failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="EMI calculator"
+      description="Uses the same amortization as the loan service, so the quote matches the application."
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Close
+          </Button>
+          <Button onClick={calculate} loading={busy}>
+            <Calculator aria-hidden="true" className="size-4" />
+            Calculate
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-space-7">
+        {error ? (
+          <Alert variant="error" title="Calculation failed">
+            {error}
+          </Alert>
+        ) : null}
+        <div className="grid gap-space-6 sm:grid-cols-3">
+          <div className="flex flex-col gap-space-4">
+            <Label htmlFor="emi-principal">Principal</Label>
+            <Input
+              id="emi-principal"
+              inputMode="decimal"
+              value={principal}
+              onChange={(event) => setPrincipal(event.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-space-4">
+            <Label htmlFor="emi-rate">APR %</Label>
+            <Input
+              id="emi-rate"
+              inputMode="decimal"
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-space-4">
+            <Label htmlFor="emi-term">Months</Label>
+            <Input
+              id="emi-term"
+              inputMode="numeric"
+              value={term}
+              onChange={(event) => setTerm(event.target.value)}
+            />
+          </div>
+        </div>
+
+        {result ? (
+          <dl className="grid gap-space-6 sm:grid-cols-3">
+            <div className="flex flex-col gap-space-2">
+              <dt className="text-xs uppercase tracking-[0.12em] text-ink-tertiary">Monthly</dt>
+              <dd className="text-lg font-semibold text-ink-secondary">
+                {formatMoney(result.monthly_payment)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-space-2">
+              <dt className="text-xs uppercase tracking-[0.12em] text-ink-tertiary">Interest</dt>
+              <dd className="text-lg font-semibold text-ink-secondary">
+                {formatMoney(result.total_interest)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-space-2">
+              <dt className="text-xs uppercase tracking-[0.12em] text-ink-tertiary">Total</dt>
+              <dd className="text-lg font-semibold text-ink-secondary">
+                {formatMoney(result.total_payable)}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
 function LoanDetailsDialog({
   loan,
   onOpenChange,
+  onUpdated,
+  canRepay,
 }: {
   loan: Loan | null;
   onOpenChange: (open: boolean) => void;
+  onUpdated: (loan: Loan) => void;
+  canRepay: boolean;
 }) {
   if (!loan) return null;
 
@@ -543,6 +746,14 @@ function LoanDetailsDialog({
             </dt>
             <dd className="text-lg font-semibold text-ink-secondary">
               {formatMoney(loan.monthly_payment)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-space-2">
+            <dt className="text-xs uppercase tracking-[0.12em] text-ink-tertiary">
+              Outstanding principal
+            </dt>
+            <dd className="text-lg font-semibold text-ink-secondary">
+              {formatMoney(loan.outstanding_amount)}
             </dd>
           </div>
           <div className="flex flex-col gap-space-2">
@@ -617,6 +828,8 @@ function LoanDetailsDialog({
             Principal disbursed {formatDateTime(loan.disbursed_at)}.
           </p>
         ) : null}
+
+        <RepaymentPanel loan={loan} canPay={canRepay} onUpdated={onUpdated} />
       </div>
     </Dialog>
   );
@@ -630,6 +843,7 @@ export default function LoansPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<"" | LoanStatus>("");
   const [applyOpen, setApplyOpen] = useState(false);
+  const [emiOpen, setEmiOpen] = useState(false);
   const [detailLoan, setDetailLoan] = useState<Loan | null>(null);
 
   const isConsumer = user?.role === "CONSUMER";
@@ -774,6 +988,10 @@ export default function LoansPage() {
               <RefreshCw aria-hidden="true" className="size-4" />
               Refresh
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setEmiOpen(true)}>
+              <Calculator aria-hidden="true" className="size-4" />
+              EMI calculator
+            </Button>
             {isConsumer ? (
               <Button
                 size="sm"
@@ -887,8 +1105,12 @@ export default function LoansPage() {
         />
       ) : null}
 
+      <EmiCalculatorDialog open={emiOpen} onOpenChange={setEmiOpen} />
+
       <LoanDetailsDialog
         loan={detailLoan}
+        onUpdated={setDetailLoan}
+        canRepay={isConsumer && detailLoan?.status === "APPROVED"}
         onOpenChange={(open) => {
           if (!open) setDetailLoan(null);
         }}

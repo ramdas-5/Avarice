@@ -5,10 +5,11 @@ from __future__ import annotations
 import secrets
 import string
 import uuid
+from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -21,6 +22,7 @@ from app.models import (
     AccountType,
     BankAccount,
     KycStatus,
+    Transaction,
     User,
     UserRole,
 )
@@ -31,6 +33,7 @@ from app.schemas.account import (
     AccountUpdate,
 )
 from app.schemas.common import Page
+from app.services import statements as statement_service
 from app.services.audit import client_ip, log_action
 from app.services.bank_settings import get_bank_settings
 
@@ -250,6 +253,78 @@ async def get_account(
     if not _can_view(actor, account):
         raise AppError(403, "FORBIDDEN", "You cannot view this account.")
     return AccountPublic.model_validate(account)
+
+
+@router.get("/{account_id}/statement")
+async def download_statement(
+    account_id: uuid.UUID,
+    actor: User = Depends(get_ready_user),
+    session: AsyncSession = Depends(get_db),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    format: Literal["pdf", "csv"] = Query(default="pdf"),
+) -> Response:
+    """Download a statement for a visible account as PDF or CSV.
+
+    The statement lists the ledger entries in the period and the closing
+    balance. Pending entries are included with their status so the customer sees
+    the full picture without the balance being affected.
+    """
+
+    account = await _load_account(session, account_id)
+    if not _can_view(actor, account):
+        raise AppError(403, "FORBIDDEN", "You cannot view this account.")
+
+    start = datetime.combine(date_from, time.min) if date_from else None
+    end = datetime.combine(date_to, time.max) if date_to else None
+
+    filters = [
+        or_(
+            Transaction.from_account_id == account.id,
+            Transaction.to_account_id == account.id,
+        )
+    ]
+    if start is not None:
+        filters.append(Transaction.created_at >= start)
+    if end is not None:
+        filters.append(Transaction.created_at <= end)
+
+    rows = list(
+        (
+            await session.scalars(
+                select(Transaction)
+                .where(*filters)
+                .order_by(Transaction.created_at.asc())
+            )
+        ).all()
+    )
+
+    period = "All time"
+    if date_from or date_to:
+        period = f"{date_from or 'start'} to {date_to or 'today'}"
+
+    opening_balance, balances = statement_service.statement_balances(account, rows)
+    header = statement_service.build_statement_text(
+        account, period, account.balance, opening_balance
+    )
+    table = statement_service.build_statement_rows(account, rows, balances)
+    filename = statement_service.statement_filename(account.account_number)
+
+    if format == "csv":
+        body = statement_service.render_csv(table)
+        return Response(
+            content=body,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}.csv"'},
+        )
+
+    pdf_rows = table[1:]
+    body = statement_service.render_pdf(header, [table[0], *pdf_rows], columns=7)
+    return Response(
+        content=body,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}.pdf"'},
+    )
 
 
 @router.patch("/{account_id}", response_model=AccountPublic)

@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.errors import AppError
 from app.models import (
@@ -29,6 +29,8 @@ from app.models import (
     BankAccount,
     KycStatus,
     Loan,
+    LoanInstallmentStatus,
+    LoanRepayment,
     LoanStatus,
     User,
     UserRole,
@@ -37,6 +39,7 @@ from app.schemas.loan import LoanApplyRequest
 from app.services import ledger
 from app.services.audit import log_action
 from app.services.bank_settings import get_bank_settings
+from app.services.notifications import notify
 
 CENT = Decimal("0.0001")
 
@@ -67,6 +70,7 @@ LOAN_OPTIONS = (
     joinedload(Loan.manager_approved_by),
     joinedload(Loan.admin_approved_by),
     joinedload(Loan.rejected_by),
+    selectinload(Loan.repayments),
 )
 
 
@@ -360,6 +364,18 @@ async def decide_loan(
         loan.disbursed_at = now
         loan.disbursement_transaction_id = transaction.id
         loan.status = LoanStatus.APPROVED
+        loan.outstanding_amount = loan.amount
+        _schedule_repayments(session, loan=loan)
+        notify(
+            session,
+            user_id=loan.user_id,
+            title="Loan approved and disbursed",
+            message=(
+                f"Loan {loan.reference_id} was approved. {loan.amount} was credited "
+                f"and the first installment is due in one month."
+            ),
+            category="LOAN",
+        )
         action_name = "LOAN_APPROVED"
         metadata = {
             "reference_id": loan.reference_id,
@@ -375,6 +391,156 @@ async def decide_loan(
         target_type="loan",
         target_id=str(loan.id),
         metadata=metadata,
+        ip_address=ip_address,
+    )
+    await session.commit()
+    return await load_loan(session, loan.id)
+
+
+def _monthly_rate(annual_rate: Decimal) -> Decimal:
+    return annual_rate / Decimal(12)
+
+
+def build_repayment_plan(
+    amount: Decimal, annual_rate: Decimal, term_months: int, start: date
+) -> list[dict[str, object]]:
+    """Build the EMI schedule: (installment, amount, principal, interest, due).
+
+    Pure helper so the schedule can be unit-tested without a database. The final
+    installment absorbs rounding so the plan always clears the principal.
+    """
+
+    if term_months <= 0:
+        raise ValueError("term_months must be positive")
+    payment = calculate_monthly_payment(amount, annual_rate, term_months)
+    monthly_rate = _monthly_rate(annual_rate)
+    outstanding = _money(amount)
+    plan: list[dict[str, object]] = []
+    for installment in range(1, term_months + 1):
+        interest = _money(outstanding * monthly_rate)
+        principal = _money(payment - interest)
+        if installment == term_months or principal > outstanding:
+            principal = outstanding
+        due = _add_months(start, installment)
+        plan.append(
+            {
+                "installment_number": installment,
+                "amount": _money(principal + interest),
+                "principal_portion": principal,
+                "interest_portion": interest,
+                "due_date": due,
+            }
+        )
+        outstanding = _money(outstanding - principal)
+    return plan
+
+
+def _add_months(start: date, months: int) -> date:
+    total = start.month - 1 + months
+    year = start.year + total // 12
+    month = total % 12 + 1
+    day = min(start.day, 28) if month == 2 else start.day
+    return date(year, month, day)
+
+
+def _schedule_repayments(session: AsyncSession, *, loan: Loan) -> None:
+    plan = build_repayment_plan(
+        loan.amount,
+        loan.annual_interest_rate,
+        loan.term_months,
+        loan.disbursed_at.date() if loan.disbursed_at else date.today(),
+    )
+    for row in plan:
+        session.add(
+            LoanRepayment(
+                loan_id=loan.id,
+                installment_number=int(row["installment_number"]),  # type: ignore[arg-type]
+                amount=row["amount"],  # type: ignore[arg-type]
+                principal_portion=row["principal_portion"],  # type: ignore[arg-type]
+                interest_portion=row["interest_portion"],  # type: ignore[arg-type]
+                due_date=row["due_date"],  # type: ignore[arg-type]
+                status=LoanInstallmentStatus.PENDING,
+            )
+        )
+
+
+async def repay_installment(
+    session: AsyncSession,
+    *,
+    actor: User,
+    loan_id: uuid.UUID,
+    installment_number: int,
+    ip_address: str | None,
+) -> Loan:
+    """Settle one EMI from the applicant's disbursement account.
+
+    The debit is a normal immutable ledger withdrawal and the installment row is
+    updated in the same transaction, so the outstanding principal and the money
+    can never disagree.
+    """
+
+    if actor.role != UserRole.CONSUMER:
+        raise AppError(403, "FORBIDDEN", "Only the borrower can repay a loan.")
+
+    loan = await load_loan(session, loan_id, lock=True)
+    if loan.user_id != actor.id:
+        raise AppError(403, "FORBIDDEN", "You can only repay your own loan.")
+    if loan.status != LoanStatus.APPROVED:
+        raise AppError(409, "LOAN_NOT_ACTIVE", "This loan is not active.")
+
+    installment = await session.scalar(
+        select(LoanRepayment).where(
+            LoanRepayment.loan_id == loan.id,
+            LoanRepayment.installment_number == installment_number,
+        )
+    )
+    if installment is None:
+        raise AppError(404, "INSTALLMENT_NOT_FOUND", "Installment was not found.")
+    if installment.status == LoanInstallmentStatus.PAID:
+        raise AppError(409, "INSTALLMENT_PAID", "This installment was already paid.")
+
+    transaction = await ledger.post_debit(
+        session,
+        actor=actor,
+        account_id=loan.account_id,
+        amount=installment.amount,
+        description=(
+            f"Loan {loan.reference_id} installment {installment.installment_number}"
+        ),
+        idempotency_key=f"LOANPAY-{loan.reference_id}-{installment.installment_number}",
+        ip_address=ip_address,
+    )
+
+    installment.status = LoanInstallmentStatus.PAID
+    installment.payment_date = _now()
+    installment.transaction_id = transaction.id
+    loan.outstanding_amount = max(
+        Decimal("0.0000"), _money(loan.outstanding_amount - installment.principal_portion)
+    )
+    notify(
+        session,
+        user_id=loan.user_id,
+        title="Loan installment paid",
+        message=(
+            f"Installment {installment.installment_number} of loan "
+            f"{loan.reference_id} was paid. Outstanding principal: "
+            f"{loan.outstanding_amount}."
+        ),
+        category="LOAN",
+    )
+    await log_action(
+        session,
+        actor_id=actor.id,
+        action="LOAN_INSTALLMENT_PAID",
+        target_type="loan",
+        target_id=str(loan.id),
+        metadata={
+            "reference_id": loan.reference_id,
+            "installment": installment.installment_number,
+            "amount": format(installment.amount, "f"),
+            "transaction_reference": transaction.reference_id,
+            "outstanding_amount": format(loan.outstanding_amount, "f"),
+        },
         ip_address=ip_address,
     )
     await session.commit()

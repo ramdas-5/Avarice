@@ -9,7 +9,10 @@ from app.api.v1 import (
     analytics,
     audit,
     auth,
+    branches,
+    extras,
     loans,
+    services,
     settings,
     transactions,
     users,
@@ -26,5 +29,8 @@ api_router.include_router(
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(audit.router, prefix="/audit-logs", tags=["audit"])
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
+api_router.include_router(branches.router, tags=["branches"])
+api_router.include_router(services.router, tags=["services"])
+api_router.include_router(extras.router, tags=["extras"])
 
 __all__ = ["api_router"]

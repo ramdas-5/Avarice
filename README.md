@@ -20,6 +20,13 @@ A production-oriented, role-aware banking console. The backend is FastAPI with a
 | Audit | Append-only admin-only trail with JSONB metadata, IP address, filters, and CSV export |
 | Settings | High-value threshold, default daily limit, annual interest rate, and bank-wide freeze |
 | Frontend | Responsive public landing page plus a light, role-aware console, protected routes, TanStack Query/Table screens, Recharts analytics, accessible dialogs/forms |
+| Service desk | One approval engine for account freeze/unfreeze/closure, card issuance and blocking, KYC submission, bill payments, fixed and recurring deposits, and general service requests; every request keeps its own reference, history, and audit trail |
+| Term deposits | Fixed and recurring deposits with rate premiums by term, maturity projection, funding through the ledger on approval, installment collection, and maturity settlement |
+| Cards | Debit/credit card issuance with masked numbers only, block and unblock requests, and per-card account activity |
+| Bills & schedules | Bill payments settled on approval and future-dated/one-off or recurring scheduled transfers executed by an officer run |
+| Lending | EMI schedule generated on disbursement, outstanding principal tracking, installment repayment through the ledger, stateless EMI calculator |
+| Statements | Account statements as PDF or CSV for a date range, with closing balance and every ledger entry |
+| Governance | Branches with branch-level isolation, admin-configured approval limits per role/request type/branch, escalation, and role-scoped financial reports |
 
 ---
 
@@ -29,13 +36,13 @@ A production-oriented, role-aware banking console. The backend is FastAPI with a
 Avarice 2.O/
 ├── backend/                 FastAPI API, async SQLAlchemy, Alembic, seed CLI
 │   ├── app/
-│   │   ├── api/v1/          auth, users, accounts, transactions, analytics, audit, settings
+│   │   ├── api/v1/          auth, users, accounts, transactions, loans, branches, services, extras, analytics, audit, settings
 │   │   ├── core/            settings, security, errors, middleware
 │   │   ├── db/              async engine/session
-│   │   ├── models/          users, accounts, transactions, loans, audit, refresh tokens, settings
+│   │   ├── models/          users, branches, accounts, transactions, loans, EMIs, cards, term deposits, bills, schedules, requests, notifications, audit
 │   │   ├── schemas/         Pydantic v2 request/response contracts
-│   │   └── services/        auth, ledger, loans, analytics, bank settings, audit
-│   ├── alembic/             migrations 0001 through 0004
+│   │   └── services/        auth, ledger, loans, requests, deposits, cards, limits, notifications, statements, reports, analytics, bank settings, audit
+│   ├── alembic/             migrations 0001 through 0005
 │   ├── tests/               schema-contract checks
 │   └── seed.py              one-shot ADMIN bootstrap
 ├── frontend/                React + TypeScript + Vite + Tailwind console
@@ -151,6 +158,10 @@ Role checks are enforced with FastAPI `Depends()` guards on the API. The fronten
 - **Loans** — a consumer may hold one pending application at a time. Review is sequential (`STAFF` → `MANAGER`): staff approve the request, the manager's final approval disburses the principal through an immutable ledger deposit. `ADMIN` is oversight only: an administrator sees every application and may decline one at any stage, but cannot approve a loan.
 - **System freeze** — new deposits, withdrawals, transfers, and loan applications/disbursements are blocked; approvals and reversals remain available.
 - **Audit** — approvals, rejections, reversals, KYC decisions, credential events, and settings changes write append-only audit rows with JSONB metadata and the client IP.
+- **Service requests** — non-cash consumer requests are stored once with a reference, a PENDING status, and an append-only history. Pending requests never move money. A request is decided once (row lock + status check), never by its own author, and only within the officer's configured approval limit; anything above the limit is escalated. Approvals post their effect through the ledger in the same transaction as the status change, and failures are recorded as FAILED with the reason.
+- **Term deposits and EMIs** — a deposit is funded only at approval (immutable withdrawal), pays simple interest by term, and is credited back at maturity by an officer-run settlement. EMIs are generated at disbursement; each repayment is a ledger withdrawal plus a repayment row, so outstanding principal and money agree.
+- **Approval limits** — administrators set a ceiling per role, request type, and optional branch. Lookup order: per-user override, role + branch, role bank-wide, then the built-in default (STAFF 1,000 / MANAGER 25,000). Administrators are never limited.
+- **Branch isolation** — managers and staff only see customers of their assigned branch; requests, deposits, cards, bills, and reports use the same scope.
 
 ---
 
@@ -165,6 +176,13 @@ All routes are under `/api/v1`.
 | Accounts | `GET/POST /accounts`, `GET /accounts/lookup`, `GET/PATCH /accounts/{id}` |
 | Loans | `GET/POST /loans` (apply is CONSUMER only), `GET /loans/{id}`, `POST /loans/{id}/decision` (approve: STAFF → MANAGER; reject: the stage role or ADMIN), `POST /loans/{id}/cancel` |
 | Transactions | `GET /transactions`, `GET /transactions/{id}`, `POST /transactions/deposit`, `/withdraw`, `/transfer`, `POST /transactions/requests/deposit`, `/requests/withdrawal` (consumer), `POST /transactions/{id}/approve`, `/reject`, `/reverse` |
+| Requests | `GET /requests`, `GET /requests/{id}`, `POST /requests/account-action`, `/requests/cards`, `/requests/cards/{id}/state`, `/requests/bills`, `/requests/fixed-deposits`, `/requests/recurring-deposits`, `/requests/general`, `POST /requests/{id}/decision`, `/escalate`, `/cancel` |
+| Cards | `GET /cards`, `GET /cards/{id}/activity` |
+| Term deposits | `GET /deposits/fixed`, `GET /deposits/recurring`, `POST /deposits/recurring/{id}/installment`, `POST /deposits/settle` |
+| Bills & schedules | `GET /bills`, `GET/POST /scheduled-transfers`, `POST /scheduled-transfers/{id}/cancel`, `POST /scheduled-transfers/run` |
+| Profile services | `GET/POST/PATCH/DELETE /beneficiaries`, `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `/read-all`, `GET/POST /kyc-documents`, `POST /kyc-documents/{id}/decision` |
+| Governance | `GET/POST /branches`, `PATCH /branches/{id}`, `GET/POST /approval-limits`, `PATCH /approval-limits/{id}`, `GET /reports/summary`, `GET /reports/branch-customers` |
+| Statements & EMI | `GET /accounts/{id}/statement?date_from=&date_to=&format=pdf\|csv`, `POST /loans/emi-calculator`, `POST /loans/{id}/repayments/{installment}/pay` |
 | Analytics | `GET /analytics/dashboard?days=7..90` |
 | Audit | `GET /audit-logs` (ADMIN only) |
 | Settings | `GET /settings`, `PUT /settings` (write is ADMIN only) |
@@ -184,9 +202,18 @@ Lists are paginated with `page`, `page_size` (max 100), and filtered by the visi
 | `/accounts` | all | Portfolio / “My accounts” |
 | `/accounts/:id` | visible accounts | Balance, holder, controls, ledger |
 | `/transactions` | all | Ledger with filters and detail actions |
-| `/loans` | all | Consumer applications and the staged review queue |
+| `/loans` | all | Consumer applications, staged review queue, EMI calculator, repayment schedule |
+| `/deposits` | all | Fixed and recurring deposits with approval, installments, and maturity settlement |
+| `/cards` | all | Issued cards, block/unblock requests, card activity |
+| `/scheduled-transfers` | all | Future-dated and recurring transfers |
+| `/requests` | all | Service requests: account actions, bills, card services, review queue, escalation |
+| `/beneficiaries` | all | Saved payees (write for consumers) |
+| `/kyc` | all | KYC document submission and verification |
+| `/notifications` | all | In-app notification inbox |
 | `/approvals` | ADMIN, MANAGER, STAFF | Consumer cash requests and high-value queue |
-| `/users` | ADMIN, MANAGER, STAFF | People, KYC, credentials |
+| `/users` | ADMIN, MANAGER, STAFF | People, branch assignment, KYC, credentials |
+| `/reports` | ADMIN, MANAGER | Role/branch-scoped financial reports |
+| `/branches`, `/approval-limits` | ADMIN | Branch management and configurable approval ceilings |
 | `/audit` | ADMIN | Immutable audit trail |
 | `/settings` | ADMIN | Financial controls and system freeze |
 | `/profile` | all | Contact details and session security |

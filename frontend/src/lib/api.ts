@@ -3,16 +3,36 @@ import type {
   AccountLookup,
   AccountStatus,
   AccountType,
+  ApprovalLimit,
+  AppNotification,
   AuditLog,
   BankSettings,
+  Beneficiary,
+  BillPayment,
+  BillType,
+  Branch,
+  Card,
+  CardType,
   DashboardSummary,
+  EmiResult,
+  FixedDeposit,
+  KycDocument,
+  KycDocumentStatus,
+  KycDocumentType,
   KycStatus,
   Loan,
   LoanStatus,
   MessageResponse,
   Page,
   PasswordResetResponse,
+  RecurringDeposit,
+  ReportSummary,
   Role,
+  ScheduleFrequency,
+  ScheduledTransfer,
+  ServiceRequest,
+  ServiceRequestStatus,
+  ServiceRequestType,
   TokenResponse,
   Transaction,
   TransactionStatus,
@@ -309,6 +329,7 @@ export const usersApi = {
     full_name: string;
     phone?: string | null;
     role: Role;
+    branch_id?: string;
     temporary_password?: string;
   }): Promise<UserProvisionResponse> {
     return request<UserProvisionResponse>("/users", {
@@ -324,6 +345,7 @@ export const usersApi = {
       phone?: string | null;
       role?: Role;
       is_active?: boolean;
+      branch_id?: string | null;
     },
   ): Promise<UserPublic> {
     return request<UserPublic>(`/users/${id}`, {
@@ -557,6 +579,24 @@ export const loansApi = {
   cancel(id: string): Promise<Loan> {
     return request<Loan>(`/loans/${id}/cancel`, { method: "POST" });
   },
+
+  repay(loanId: string, installmentNumber: number): Promise<Loan> {
+    return request<Loan>(
+      `/loans/${loanId}/repayments/${installmentNumber}/pay`,
+      { method: "POST" },
+    );
+  },
+
+  emi(payload: {
+    principal: string;
+    annual_interest_rate: string;
+    term_months: number;
+  }): Promise<EmiResult> {
+    return request<EmiResult>("/loans/emi-calculator", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -594,6 +634,367 @@ export const settingsApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// File downloads (statements)
+// ---------------------------------------------------------------------------
+async function downloadFile(path: string, filename: string): Promise<void> {
+  const headers = new Headers();
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+
+  const response = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+    headers,
+    credentials: "include",
+  });
+  if (!response.ok) throw await toApiError(response);
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// Service requests
+// ---------------------------------------------------------------------------
+export interface ServiceRequestListParams {
+  page?: number;
+  page_size?: number;
+  status?: ServiceRequestStatus;
+  request_type?: ServiceRequestType;
+  escalated?: boolean;
+  q?: string;
+}
+
+export const requestsApi = {
+  list(params: ServiceRequestListParams = {}): Promise<Page<ServiceRequest>> {
+    return request<Page<ServiceRequest>>(`/requests${buildQuery(params)}`);
+  },
+
+  get(id: string): Promise<ServiceRequest> {
+    return request<ServiceRequest>(`/requests/${id}`);
+  },
+
+  accountAction(payload: {
+    account_id: string;
+    request_type: "ACCOUNT_FREEZE" | "ACCOUNT_UNFREEZE" | "ACCOUNT_CLOSURE";
+    description?: string;
+  }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/account-action", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  card(payload: { card_type: CardType; account_id: string }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/cards", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cardState(cardId: string, block: boolean): Promise<ServiceRequest> {
+    return request<ServiceRequest>(`/requests/cards/${cardId}/state`, {
+      method: "POST",
+      body: JSON.stringify({ block }),
+    });
+  },
+
+  bill(payload: {
+    account_id: string;
+    biller_name: string;
+    bill_type: BillType;
+    amount: string;
+  }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/bills", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  fixedDeposit(payload: {
+    account_id: string;
+    principal_amount: string;
+    duration_months: number;
+  }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/fixed-deposits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  recurringDeposit(payload: {
+    account_id: string;
+    monthly_amount: string;
+    duration_months: number;
+  }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/recurring-deposits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  general(payload: { description: string; account_id?: string }): Promise<ServiceRequest> {
+    return request<ServiceRequest>("/requests/general", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  decide(
+    id: string,
+    action: "APPROVE" | "REJECT",
+    note?: string,
+  ): Promise<ServiceRequest> {
+    return request<ServiceRequest>(`/requests/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ action, note }),
+    });
+  },
+
+  escalate(id: string, note?: string): Promise<ServiceRequest> {
+    return request<ServiceRequest>(`/requests/${id}/escalate`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    });
+  },
+
+  cancel(id: string): Promise<ServiceRequest> {
+    return request<ServiceRequest>(`/requests/${id}/cancel`, { method: "POST" });
+  },
+};
+
+export const cardsApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<Card>> {
+    return request<Page<Card>>(`/cards${buildQuery(params)}`);
+  },
+
+  activity(
+    id: string,
+    params: { page?: number; page_size?: number } = {},
+  ): Promise<Page<Transaction>> {
+    return request<Page<Transaction>>(`/cards/${id}/activity${buildQuery(params)}`);
+  },
+};
+
+export const depositsApi = {
+  fixed(params: { page?: number; page_size?: number } = {}): Promise<Page<FixedDeposit>> {
+    return request<Page<FixedDeposit>>(`/deposits/fixed${buildQuery(params)}`);
+  },
+
+  recurring(
+    params: { page?: number; page_size?: number } = {},
+  ): Promise<Page<RecurringDeposit>> {
+    return request<Page<RecurringDeposit>>(`/deposits/recurring${buildQuery(params)}`);
+  },
+
+  payInstallment(id: string): Promise<RecurringDeposit> {
+    return request<RecurringDeposit>(`/deposits/recurring/${id}/installment`, {
+      method: "POST",
+    });
+  },
+
+  settle(): Promise<string[]> {
+    return request<string[]>("/deposits/settle", { method: "POST" });
+  },
+};
+
+export const billsApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<BillPayment>> {
+    return request<Page<BillPayment>>(`/bills${buildQuery(params)}`);
+  },
+};
+
+export const beneficiariesApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<Beneficiary>> {
+    return request<Page<Beneficiary>>(`/beneficiaries${buildQuery(params)}`);
+  },
+
+  create(payload: {
+    beneficiary_name: string;
+    account_number: string;
+    bank_name: string;
+  }): Promise<Beneficiary> {
+    return request<Beneficiary>("/beneficiaries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    id: string,
+    payload: { beneficiary_name?: string; bank_name?: string; status?: "ACTIVE" | "INACTIVE" },
+  ): Promise<Beneficiary> {
+    return request<Beneficiary>(`/beneficiaries/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  remove(id: string): Promise<MessageResponse> {
+    return request<MessageResponse>(`/beneficiaries/${id}`, { method: "DELETE" });
+  },
+};
+
+export const notificationsApi = {
+  list(
+    params: { page?: number; page_size?: number; unread_only?: boolean } = {},
+  ): Promise<Page<AppNotification>> {
+    return request<Page<AppNotification>>(`/notifications${buildQuery(params)}`);
+  },
+
+  unreadCount(): Promise<{ unread: number }> {
+    return request<{ unread: number }>("/notifications/unread-count");
+  },
+
+  markRead(id: string): Promise<AppNotification> {
+    return request<AppNotification>(`/notifications/${id}/read`, { method: "POST" });
+  },
+
+  markAllRead(): Promise<MessageResponse> {
+    return request<MessageResponse>("/notifications/read-all", { method: "POST" });
+  },
+};
+
+export const kycApi = {
+  list(
+    params: { page?: number; page_size?: number; status?: KycDocumentStatus } = {},
+  ): Promise<Page<KycDocument>> {
+    return request<Page<KycDocument>>(`/kyc-documents${buildQuery(params)}`);
+  },
+
+  submit(payload: {
+    document_type: KycDocumentType;
+    document_reference: string;
+  }): Promise<KycDocument> {
+    return request<KycDocument>("/kyc-documents", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  decide(
+    id: string,
+    status: "VERIFIED" | "REJECTED",
+    note?: string,
+  ): Promise<KycDocument> {
+    return request<KycDocument>(`/kyc-documents/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ status, note }),
+    });
+  },
+};
+
+export const reportsApi = {
+  summary(days = 30): Promise<ReportSummary> {
+    return request<ReportSummary>(`/reports/summary${buildQuery({ days })}`);
+  },
+};
+
+export const branchesApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<Branch>> {
+    return request<Page<Branch>>(`/branches${buildQuery(params)}`);
+  },
+
+  create(payload: {
+    branch_name: string;
+    branch_code: string;
+    address?: string | null;
+  }): Promise<Branch> {
+    return request<Branch>("/branches", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    id: string,
+    payload: { branch_name?: string; address?: string | null; status?: "ACTIVE" | "INACTIVE" },
+  ): Promise<Branch> {
+    return request<Branch>(`/branches/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const limitsApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<ApprovalLimit>> {
+    return request<Page<ApprovalLimit>>(`/approval-limits${buildQuery(params)}`);
+  },
+
+  create(payload: {
+    role: Role;
+    request_type: ServiceRequestType;
+    minimum_amount?: string;
+    maximum_amount: string;
+    branch_id?: string | null;
+    is_active?: boolean;
+  }): Promise<ApprovalLimit> {
+    return request<ApprovalLimit>("/approval-limits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    id: string,
+    payload: { minimum_amount?: string; maximum_amount?: string; is_active?: boolean },
+  ): Promise<ApprovalLimit> {
+    return request<ApprovalLimit>(`/approval-limits/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const scheduledApi = {
+  list(params: { page?: number; page_size?: number } = {}): Promise<Page<ScheduledTransfer>> {
+    return request<Page<ScheduledTransfer>>(`/scheduled-transfers${buildQuery(params)}`);
+  },
+
+  create(payload: {
+    sender_account_id: string;
+    receiver_account_id: string;
+    amount: string;
+    scheduled_at: string;
+    frequency: ScheduleFrequency;
+    description?: string;
+  }): Promise<ScheduledTransfer> {
+    return request<ScheduledTransfer>("/scheduled-transfers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cancel(id: string): Promise<ScheduledTransfer> {
+    return request<ScheduledTransfer>(`/scheduled-transfers/${id}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  run(): Promise<string[]> {
+    return request<string[]>("/scheduled-transfers/run", { method: "POST" });
+  },
+};
+
+export const statementApi = {
+  download(
+    accountId: string,
+    params: { date_from?: string; date_to?: string; format?: "pdf" | "csv" } = {},
+  ): Promise<void> {
+    const format = params.format ?? "pdf";
+    return downloadFile(
+      `/accounts/${accountId}/statement${buildQuery({ ...params, format })}`,
+      `statement-${accountId.slice(0, 8)}.${format}`,
+    );
   },
 };
 

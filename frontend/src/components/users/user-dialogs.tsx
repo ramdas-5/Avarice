@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   BadgeCheck,
@@ -26,7 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
-import { ApiError, describeApiError, usersApi } from "@/lib/api";
+import { ApiError, branchesApi, describeApiError, usersApi } from "@/lib/api";
 import type { Role, UserPublic } from "@/lib/types";
 import { copyToClipboard, formatDate, formatDateTime, humanize, initials } from "@/lib/utils";
 
@@ -44,6 +44,7 @@ const provisionSchema = z.object({
   full_name: z.string().min(1, "Enter the person's full name.").max(255),
   phone: z.string().max(32).optional(),
   role: z.enum(["MANAGER", "STAFF", "CONSUMER"]),
+  branch_id: z.string().optional(),
   temporary_password: z
     .string()
     .optional()
@@ -129,6 +130,12 @@ export function ProvisionUserDialog({
   const creatableRoles: Role[] =
     user?.role === "ADMIN" ? ["MANAGER", "STAFF", "CONSUMER"] : ["STAFF", "CONSUMER"];
 
+  const branchesQuery = useQuery({
+    queryKey: ["branches", "options"],
+    queryFn: () => branchesApi.list({ page_size: 100 }),
+    enabled: open,
+  });
+
   const {
     register,
     handleSubmit,
@@ -141,6 +148,7 @@ export function ProvisionUserDialog({
       full_name: "",
       phone: "",
       role: "CONSUMER",
+      branch_id: "",
       temporary_password: "",
     },
   });
@@ -154,6 +162,7 @@ export function ProvisionUserDialog({
       full_name: "",
       phone: "",
       role: "CONSUMER",
+      branch_id: "",
       temporary_password: "",
     });
   }, [open, reset]);
@@ -166,6 +175,7 @@ export function ProvisionUserDialog({
         full_name: values.full_name,
         phone: values.phone || null,
         role: values.role,
+        branch_id: values.branch_id || undefined,
         temporary_password: values.temporary_password || undefined,
       });
       toast({
@@ -274,6 +284,22 @@ export function ProvisionUserDialog({
             {errors.email ? (
               <p className="text-xs text-destructive">{errors.email.message}</p>
             ) : null}
+          </div>
+
+          <div className="flex flex-col gap-space-4">
+            <Label htmlFor="provision_branch">Branch (optional)</Label>
+            <Select id="provision_branch" {...register("branch_id")}>
+              <option value="">No branch</option>
+              {(branchesQuery.data?.items ?? []).map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.branch_name} ({branch.branch_code})
+                </option>
+              ))}
+            </Select>
+            <p className="text-xs leading-relaxed text-ink-tertiary">
+              A branch scopes managers and staff to their own customers. Administrators create
+              branches first.
+            </p>
           </div>
 
           <div className="grid gap-space-6 sm:grid-cols-2">

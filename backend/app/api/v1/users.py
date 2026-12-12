@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_ready_user, require_roles
@@ -17,7 +17,7 @@ from app.core.security import (
     hash_password,
 )
 from app.db.session import get_db
-from app.models import KycStatus, User, UserRole
+from app.models import Branch, KycStatus, User, UserRole
 from app.schemas.common import Message, Page
 from app.schemas.user import (
     KycUpdate,
@@ -41,7 +41,10 @@ def _visible_clause(actor: User):  # type: ignore[no-untyped-def]
     if actor.role == UserRole.ADMIN:
         return None
     if actor.role == UserRole.MANAGER:
-        return User.role != UserRole.ADMIN
+        clause = User.role != UserRole.ADMIN
+        if actor.branch_id is not None:
+            clause = and_(clause, User.branch_id == actor.branch_id)
+        return clause
     if actor.role == UserRole.STAFF:
         return or_(User.role == UserRole.CONSUMER, User.id == actor.id)
     return User.id == actor.id
@@ -89,9 +92,12 @@ async def list_users(
     role: UserRole | None = Query(default=None),
     is_active: bool | None = Query(default=None),
     kyc_status: KycStatus | None = Query(default=None),
+    branch_id: uuid.UUID | None = Query(default=None),
     q: str | None = Query(default=None, max_length=100),
 ) -> Page[UserPublic]:
     filters = []
+    if branch_id is not None:
+        filters.append(User.branch_id == branch_id)
     clause = _visible_clause(actor)
     if clause is not None:
         filters.append(clause)
@@ -145,12 +151,25 @@ async def create_user(
     temporary_password = payload.temporary_password or generate_temporary_password()
     privileged = payload.role in {UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF}
 
+    branch_id = payload.branch_id
+    if branch_id is not None:
+        branch = await session.get(Branch, branch_id)
+        if branch is None:
+            raise AppError(404, "BRANCH_NOT_FOUND", "Branch was not found.")
+        if actor.role == UserRole.MANAGER and actor.branch_id != branch_id:
+            raise AppError(
+                403,
+                "FORBIDDEN",
+                "Managers can only assign users to their own branch.",
+            )
+
     user = User(
         email=payload.email,
         full_name=payload.full_name,
         phone=payload.phone,
         password_hash=hash_password(temporary_password),
         role=payload.role,
+        branch_id=branch_id,
         is_active=True,
         must_change_password=True,
         kyc_status=KycStatus.VERIFIED if privileged else KycStatus.PENDING,
@@ -224,7 +243,22 @@ async def update_user(
     if "is_active" in changes and changes["is_active"] is False and target.id == actor.id:
         raise AppError(400, "SELF_DEACTIVATION", "You cannot deactivate your own account.")
 
-    previous = {"role": target.role.value, "is_active": target.is_active}
+    if "branch_id" in changes and changes["branch_id"] is not None:
+        branch = await session.get(Branch, changes["branch_id"])
+        if branch is None:
+            raise AppError(404, "BRANCH_NOT_FOUND", "Branch was not found.")
+        if actor.role == UserRole.MANAGER and actor.branch_id != branch.id:
+            raise AppError(
+                403,
+                "FORBIDDEN",
+                "Managers can only assign users to their own branch.",
+            )
+
+    previous = {
+        "role": target.role.value,
+        "is_active": target.is_active,
+        "branch_id": str(target.branch_id) if target.branch_id else None,
+    }
     for field, value in changes.items():
         if field == "role":
             target.role = value
@@ -257,6 +291,7 @@ async def update_user(
             "current": {
                 "role": target.role.value,
                 "is_active": target.is_active,
+                "branch_id": str(target.branch_id) if target.branch_id else None,
             },
         },
         ip_address=client_ip(request),
