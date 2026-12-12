@@ -94,7 +94,7 @@ function TemporaryPasswordPanel({
           </p>
         </div>
       </div>
-      <div className="flex items-center gap-space-5 rounded-sm border border-border bg-surface-base/60 px-space-6 py-space-5">
+      <div className="flex items-center gap-space-5 rounded-sm border border-border bg-surface-raised px-space-6 py-space-5">
         <code className="min-w-0 flex-1 break-all font-mono text-sm text-ink-secondary">
           {password}
         </code>
@@ -286,7 +286,7 @@ export function ProvisionUserDialog({
                   </option>
                 ))}
               </Select>
-              <p className="text-[11px] leading-relaxed text-ink-tertiary">
+              <p className="text-xs leading-relaxed text-ink-tertiary">
                 Managers can create staff and consumers. Only administrators can create managers.
               </p>
             </div>
@@ -305,7 +305,7 @@ export function ProvisionUserDialog({
                   {errors.temporary_password.message}
                 </p>
               ) : (
-                <p className="text-[11px] leading-relaxed text-ink-tertiary">
+                <p className="text-xs leading-relaxed text-ink-tertiary">
                   Leave blank to generate a strong password. Otherwise use 12+ characters with
                   upper case, lower case, a digit, and a symbol.
                 </p>
@@ -313,7 +313,7 @@ export function ProvisionUserDialog({
             </div>
           </div>
 
-          <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/40 p-space-7 text-xs leading-relaxed text-ink-tertiary">
+          <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7 text-xs leading-relaxed text-ink-tertiary">
             <Fingerprint aria-hidden="true" className="mt-space-1 size-4 shrink-0 text-brand-accent" />
             <p>
               Consumers start with KYC pending. Staff are verified automatically. All provisioned
@@ -516,28 +516,28 @@ export function UserDetailDialog({
         ) : null}
 
         <dl className="grid gap-space-6 sm:grid-cols-2">
-          <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-            <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">Phone</dt>
+          <div className="rounded-md border border-border bg-surface-muted p-space-6">
+            <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">Phone</dt>
             <dd className="mt-space-3 text-sm text-ink-secondary">{current.phone ?? "—"}</dd>
           </div>
-          <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-            <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+          <div className="rounded-md border border-border bg-surface-muted p-space-6">
+            <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
               Account status
             </dt>
             <dd className="mt-space-3">
               <StatusBadge value={current.is_active ? "ACTIVE" : "SUSPENDED"} />
             </dd>
           </div>
-          <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-            <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+          <div className="rounded-md border border-border bg-surface-muted p-space-6">
+            <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
               KYC verified at
             </dt>
             <dd className="mt-space-3 text-sm text-ink-secondary">
               {current.kyc_verified_at ? formatDateTime(current.kyc_verified_at) : "Not verified"}
             </dd>
           </div>
-          <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-            <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+          <div className="rounded-md border border-border bg-surface-muted p-space-6">
+            <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
               Must change password
             </dt>
             <dd className="mt-space-3 text-sm text-ink-secondary">
@@ -612,7 +612,7 @@ export function UserDetailDialog({
             </div>
 
             {canChangeRole ? (
-              <div className="flex flex-col gap-space-4 rounded-md border border-border bg-surface-base/30 p-space-7 sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-space-4 rounded-md border border-border bg-surface-muted p-space-7 sm:flex-row sm:items-end">
                 <div className="flex flex-1 flex-col gap-space-4">
                   <Label htmlFor="next_role">Change role</Label>
                   <Select
@@ -637,7 +637,7 @@ export function UserDetailDialog({
             ) : null}
 
             {current.is_active ? (
-              <p className="flex items-center gap-space-3 text-[11px] text-ink-tertiary">
+              <p className="flex items-center gap-space-3 text-xs text-ink-tertiary">
                 <ShieldAlert aria-hidden="true" className="size-3.5 text-warning" />
                 Deactivating or changing the role of a user revokes every active session.
               </p>

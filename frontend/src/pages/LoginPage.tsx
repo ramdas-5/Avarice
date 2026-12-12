@@ -105,7 +105,7 @@ export default function LoginPage() {
               <ShieldCheck aria-hidden="true" className="size-3.5" />
               Restricted banking console
             </span>
-            <h1 className="max-w-xl text-balance text-4xl font-semibold leading-tight tracking-tight text-ink-secondary sm:text-5xl">
+            <h1 className="max-w-xl text-balance text-4xl font-semibold leading-tight tracking-tight text-ink-secondary">
               Control every ledger movement with verified authority.
             </h1>
             <p className="max-w-lg text-sm leading-relaxed text-ink-tertiary sm:text-base">
@@ -179,7 +179,7 @@ export default function LoginPage() {
               <div className="flex flex-col gap-space-4">
                 <div className="flex items-center justify-between gap-space-6">
                   <Label htmlFor="password">Password</Label>
-                  <span className="text-[11px] text-ink-tertiary">Case sensitive</span>
+                  <span className="text-xs text-ink-tertiary">Case sensitive</span>
                 </div>
                 <div className="relative">
                   <Input
@@ -197,7 +197,7 @@ export default function LoginPage() {
                     onClick={() => setShowPassword((visible) => !visible)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     aria-pressed={showPassword}
-                    className="absolute right-space-3 top-1/2 -translate-y-1/2 rounded-sm p-space-3 text-ink-tertiary transition-colors duration-fast hover:bg-surface-muted/10 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute right-space-3 top-1/2 -translate-y-1/2 rounded-sm p-space-3 text-ink-tertiary transition-colors duration-fast hover:bg-foreground/10 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {showPassword ? (
                       <EyeOff aria-hidden="true" className="size-4" />
@@ -218,7 +218,7 @@ export default function LoginPage() {
                 {!isSubmitting ? <ArrowRight aria-hidden="true" className="size-4" /> : null}
               </Button>
 
-              <div className="flex items-start gap-space-4 rounded-md border border-border bg-surface-base/40 p-space-6 text-xs leading-relaxed text-ink-tertiary">
+              <div className="flex items-start gap-space-4 rounded-md border border-border bg-surface-muted p-space-6 text-xs leading-relaxed text-ink-tertiary">
                 <LockKeyhole aria-hidden="true" className="mt-space-1 size-3.5 shrink-0 text-brand-accent" />
                 <p>
                   Access tokens are held in memory. Refresh credentials are stored
@@ -249,7 +249,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <p className="mt-space-7 text-center text-[11px] leading-relaxed text-ink-tertiary/80">
+          <p className="mt-space-7 text-center text-xs leading-relaxed text-ink-tertiary">
             By continuing you agree that all activity is recorded in the
             immutable audit log.
           </p>

@@ -184,7 +184,7 @@ export default function AccountDetailPage() {
         accessorKey: "reference_id",
         header: "Reference",
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] tracking-wide text-ink-secondary">
+          <span className="font-mono text-xs tracking-wide text-ink-secondary">
             {row.original.reference_id}
           </span>
         ),
@@ -369,13 +369,13 @@ export default function AccountDetailPage() {
             <StatusBadge value={account.status} />
           </CardHeader>
           <CardContent className="grid gap-space-6 sm:grid-cols-2">
-            <div className="rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="rounded-md border border-border bg-surface-muted p-space-7">
               <p className="text-xs text-ink-tertiary">Daily transfer limit</p>
               <p className="mt-space-3 text-sm font-semibold text-ink-secondary">
                 {formatMoney(account.daily_transfer_limit, account.currency)}
               </p>
             </div>
-            <div className="rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="rounded-md border border-border bg-surface-muted p-space-7">
               <p className="text-xs text-ink-tertiary">Product</p>
               <p className="mt-space-3 text-sm font-semibold text-ink-secondary">
                 {humanize(account.account_type)}

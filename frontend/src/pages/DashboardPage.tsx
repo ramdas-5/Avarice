@@ -150,7 +150,7 @@ function RecentTransactions({ items }: { items: Transaction[] }) {
               : ArrowLeftRight;
         return (
           <li key={transaction.id} className="flex items-center gap-space-6 py-space-7 first:pt-0 last:pb-0">
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-base/40 text-ink-tertiary">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-muted text-ink-tertiary">
               <Icon aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
@@ -377,7 +377,7 @@ function StaffDashboard() {
                             {point.count} · {share}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted/10">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
                           <div
                             className="h-full rounded-full bg-brand-accent"
                             style={{ width: `${share}%` }}
@@ -634,7 +634,7 @@ function ConsumerDashboard() {
             </p>
           </CardHeader>
           <CardContent className="flex flex-col gap-space-6">
-            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7">
               <Banknote aria-hidden="true" className="mt-space-1 size-4 shrink-0 text-brand-accent" />
               <div>
                 <p className="text-sm font-semibold text-ink-secondary">Cash services</p>
@@ -644,7 +644,7 @@ function ConsumerDashboard() {
                 </p>
               </div>
             </div>
-            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7">
               <Plus aria-hidden="true" className="mt-space-1 size-4 shrink-0 text-brand-accent" />
               <div>
                 <p className="text-sm font-semibold text-ink-secondary">New products</p>

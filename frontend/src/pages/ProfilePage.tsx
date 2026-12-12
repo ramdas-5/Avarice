@@ -231,7 +231,7 @@ export default function ProfilePage() {
             </p>
           </CardHeader>
           <CardContent className="flex flex-col gap-space-6">
-            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-brand-accent/10 text-brand-accent">
                 <KeyRound aria-hidden="true" className="size-4" />
               </span>
@@ -247,7 +247,7 @@ export default function ProfilePage() {
               </Button>
             </div>
 
-            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/30 p-space-7">
+            <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-warning/10 text-warning">
                 <LogOut aria-hidden="true" className="size-4" />
               </span>

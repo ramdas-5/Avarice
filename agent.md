@@ -2,11 +2,11 @@
 
 ## 1. Mandatory Context & File Hierarchy
 Before writing, editing, or planning any code, you MUST read and strictly follow:
-1. `./design.md` — Source of truth for UI tokens, color palettes, typography, spacing, and visual aesthetics.
-2. `./skill.md` — Source of truth for coding standards, preferred libraries, workflows, and conventions.
-3. `./AGENTS.md` — This file (system architecture, RBAC security, and financial integrity rules).
+1. `./new_design.md` — Source of truth for UI tokens, color palettes, typography, spacing, and visual aesthetics.
+2. `./new_skill.md` — Source of truth for coding standards, preferred libraries, workflows, and conventions.
+3. `./agent.md` — This file (system architecture, RBAC security, and financial integrity rules).
 
-If a conflict arises between default library styling and `design.md`, `design.md` wins.
+If a conflict arises between default library styling and `new_design.md`, `new_design.md` wins.
 
 ---
 

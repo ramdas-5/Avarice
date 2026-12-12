@@ -231,7 +231,7 @@ export function OpenAccountDialog({
           ) : null}
         </div>
 
-        <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/40 p-space-7 text-xs leading-relaxed text-ink-tertiary">
+        <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7 text-xs leading-relaxed text-ink-tertiary">
           <Landmark aria-hidden="true" className="mt-space-1 size-4 shrink-0 text-brand-accent" />
           <p>
             A unique account number is generated automatically and the opening event is written to

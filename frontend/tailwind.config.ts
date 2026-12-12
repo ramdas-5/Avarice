@@ -4,7 +4,7 @@ import animate from "tailwindcss-animate";
 /**
  * Avarice 2.O design tokens.
  *
- * Source of truth: download.md (design.md).
+ * Source of truth: new_design.md (Fabric.vc design system).
  * Do not add one-off colors, radii, spacing, or motion values in components.
  * Every value below is exposed as a semantic token.
  */
@@ -19,46 +19,47 @@ const config: Config = {
     },
     extend: {
       fontFamily: {
-        sans: ["Figtree", "Arial", "sans-serif"],
+        sans: ["Ralegrotesk Regular", "Arial", "sans-serif"],
       },
       fontSize: {
-        // download.md typography scale (line heights derived from 24px base).
-        xs: ["12.5px", { lineHeight: "18.75px" }],
-        sm: ["13px", { lineHeight: "19.5px" }],
-        base: ["16px", { lineHeight: "24px" }],
-        md: ["13.5px", { lineHeight: "20.25px" }],
+        // new_design.md typography scale (base 16px / 22px line height).
+        xs: ["11.01px", { lineHeight: "16px" }],
+        sm: ["11.62px", { lineHeight: "17px" }],
+        base: ["16px", { lineHeight: "22px" }],
+        md: ["12px", { lineHeight: "18px" }],
         lg: ["14px", { lineHeight: "21px" }],
-        xl: ["14.5px", { lineHeight: "21.75px" }],
-        "2xl": ["15px", { lineHeight: "22.5px" }],
-        "3xl": ["15.5px", { lineHeight: "23.25px" }],
-        "4xl": ["16px", { lineHeight: "24px" }],
+        xl: ["16px", { lineHeight: "22px" }],
+        "2xl": ["17.42px", { lineHeight: "23px" }],
+        "3xl": ["17.73px", { lineHeight: "24px" }],
+        "4xl": ["18px", { lineHeight: "24px" }],
       },
       colors: {
         // shadcn/ui semantic surface tokens (mapped in src/index.css).
-        border: "var(--border)",
-        input: "var(--input)",
-        ring: "var(--ring)",
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        // Channel syntax keeps Tailwind opacity modifiers working.
+        border: "rgb(var(--border-rgb) / <alpha-value>)",
+        input: "rgb(var(--input-rgb) / <alpha-value>)",
+        ring: "rgb(var(--ring-rgb) / <alpha-value>)",
+        background: "rgb(var(--background-rgb) / <alpha-value>)",
+        foreground: "rgb(var(--foreground-rgb) / <alpha-value>)",
         primary: {
-          DEFAULT: "var(--primary)",
-          foreground: "var(--primary-foreground)",
+          DEFAULT: "rgb(var(--primary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--primary-foreground-rgb) / <alpha-value>)",
         },
         secondary: {
-          DEFAULT: "var(--secondary)",
-          foreground: "var(--secondary-foreground)",
+          DEFAULT: "rgb(var(--secondary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--secondary-foreground-rgb) / <alpha-value>)",
         },
         destructive: {
-          DEFAULT: "var(--destructive)",
-          foreground: "var(--destructive-foreground)",
+          DEFAULT: "rgb(var(--destructive-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--destructive-foreground-rgb) / <alpha-value>)",
         },
         success: {
-          DEFAULT: "var(--success)",
-          foreground: "var(--success-foreground)",
+          DEFAULT: "rgb(var(--success-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--success-foreground-rgb) / <alpha-value>)",
         },
         warning: {
-          DEFAULT: "var(--warning)",
-          foreground: "var(--warning-foreground)",
+          DEFAULT: "rgb(var(--warning-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--warning-foreground-rgb) / <alpha-value>)",
         },
         chart: {
           1: "var(--chart-1)",
@@ -68,39 +69,41 @@ const config: Config = {
           5: "var(--chart-5)",
         },
         muted: {
-          DEFAULT: "var(--muted)",
-          foreground: "var(--muted-foreground)",
+          DEFAULT: "rgb(var(--muted-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--muted-foreground-rgb) / <alpha-value>)",
         },
         accent: {
-          DEFAULT: "var(--accent)",
-          foreground: "var(--accent-foreground)",
+          DEFAULT: "rgb(var(--accent-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--accent-foreground-rgb) / <alpha-value>)",
         },
         popover: {
-          DEFAULT: "var(--popover)",
-          foreground: "var(--popover-foreground)",
+          DEFAULT: "rgb(var(--popover-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--popover-foreground-rgb) / <alpha-value>)",
         },
         card: {
-          DEFAULT: "var(--card)",
-          foreground: "var(--card-foreground)",
+          DEFAULT: "rgb(var(--card-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--card-foreground-rgb) / <alpha-value>)",
         },
-        // Direct brand tokens from download.md.
+        // Direct brand tokens from new_design.md.
         ink: {
-          primary: "var(--color-text-primary)",
-          secondary: "var(--color-text-secondary)",
-          tertiary: "var(--color-text-tertiary)",
+          primary: "rgb(var(--color-text-primary-rgb) / <alpha-value>)",
+          secondary: "rgb(var(--color-text-secondary-rgb) / <alpha-value>)",
+          tertiary: "rgb(var(--color-text-tertiary-rgb) / <alpha-value>)",
+          inverse: "rgb(var(--color-text-inverse-rgb) / <alpha-value>)",
         },
         surface: {
-          muted: "var(--color-surface-muted)",
-          base: "var(--color-surface-base)",
-          raised: "var(--color-surface-raised)",
+          muted: "rgb(var(--color-surface-muted-rgb) / <alpha-value>)",
+          base: "rgb(var(--color-surface-base-rgb) / <alpha-value>)",
+          raised: "rgb(var(--color-surface-raised-rgb) / <alpha-value>)",
+          strong: "rgb(var(--color-surface-strong-rgb) / <alpha-value>)",
         },
         brand: {
-          accent: "var(--color-accent)",
-          danger: "var(--color-danger)",
+          accent: "rgb(var(--color-accent-rgb) / <alpha-value>)",
+          danger: "rgb(var(--color-danger-rgb) / <alpha-value>)",
         },
       },
       spacing: {
-        // download.md spacing scale: 1px, 3px, 4px, 4.4px, 5.4px, 8px, 10px, 11px.
+        // new_design.md spacing scale: 5px, 8px, 9px, 10px, 12px, 14px, 15px, 16px.
         "space-1": "var(--space-1)",
         "space-2": "var(--space-2)",
         "space-3": "var(--space-3)",

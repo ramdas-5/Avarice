@@ -193,7 +193,7 @@ export default function ChangePasswordPage() {
               {showPasswords ? "Hide passwords" : "Show passwords"}
             </button>
 
-            <div className="rounded-md border border-border bg-surface-base/40 p-space-6">
+            <div className="rounded-md border border-border bg-surface-muted p-space-6">
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
                 Password requirements
               </p>
@@ -207,7 +207,7 @@ export default function ChangePasswordPage() {
                         className={
                           passed
                             ? "inline-flex size-4 items-center justify-center rounded-full bg-success/15 text-success"
-                            : "inline-flex size-4 items-center justify-center rounded-full bg-surface-muted/10 text-ink-tertiary"
+                            : "inline-flex size-4 items-center justify-center rounded-full bg-foreground/10 text-ink-tertiary"
                         }
                       >
                         {passed ? <Check className="size-3" /> : <X className="size-3" />}

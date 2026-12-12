@@ -87,9 +87,9 @@ function ApprovalActions({ transaction }: { transaction: Transaction }) {
 
   return (
     <div className="flex flex-col items-end gap-space-3">
-      {error ? <span className="text-[11px] text-destructive">{error}</span> : null}
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
       {blockedReason ? (
-        <span className="text-[11px] text-warning">{blockedReason}</span>
+        <span className="text-xs text-warning">{blockedReason}</span>
       ) : null}
       {!blocked ? (
         <div className="flex items-center gap-space-3">
@@ -150,10 +150,10 @@ export default function ApprovalsPage() {
         header: "Reference",
         cell: ({ row }) => (
           <div className="flex flex-col gap-space-2">
-            <span className="font-mono text-[11px] tracking-wide text-ink-secondary">
+            <span className="font-mono text-xs tracking-wide text-ink-secondary">
               {row.original.reference_id}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {formatDateTime(row.original.created_at)}
             </span>
           </div>
@@ -178,7 +178,7 @@ export default function ApprovalsPage() {
         header: "Destination",
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] text-ink-tertiary">
+          <span className="font-mono text-xs text-ink-tertiary">
             {row.original.to_account?.account_number ??
               row.original.from_account?.account_number ??
               "Cash"}
@@ -194,7 +194,7 @@ export default function ApprovalsPage() {
             <span className="text-sm text-ink-secondary">
               {row.original.initiated_by?.full_name ?? "—"}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {row.original.initiated_by?.email ?? ""}
             </span>
           </div>

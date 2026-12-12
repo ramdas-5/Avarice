@@ -50,7 +50,7 @@ export default function AuditPage() {
         accessorKey: "created_at",
         header: "Timestamp",
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-[11px] text-ink-tertiary">
+          <span className="whitespace-nowrap text-xs text-ink-tertiary">
             {formatDateTime(row.original.created_at)}
           </span>
         ),
@@ -64,7 +64,7 @@ export default function AuditPage() {
             <span className="text-sm text-ink-secondary">
               {row.original.actor_name ?? "System"}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {row.original.actor_email ?? "—"}
             </span>
           </div>
@@ -74,7 +74,7 @@ export default function AuditPage() {
         accessorKey: "action",
         header: "Action",
         cell: ({ row }) => (
-          <Badge variant="outline" className="font-mono text-[10px] tracking-wide">
+          <Badge variant="outline" className="font-mono text-xs tracking-wide">
             {row.original.action}
           </Badge>
         ),
@@ -88,7 +88,7 @@ export default function AuditPage() {
             <span className="text-xs text-ink-secondary">
               {humanize(row.original.target_type ?? "system")}
             </span>
-            <span className="max-w-[14rem] truncate font-mono text-[10px] text-ink-tertiary">
+            <span className="max-w-[14rem] truncate font-mono text-xs text-ink-tertiary">
               {row.original.target_id ?? "—"}
             </span>
           </div>
@@ -98,7 +98,7 @@ export default function AuditPage() {
         accessorKey: "ip_address",
         header: "IP address",
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] text-ink-tertiary">
+          <span className="font-mono text-xs text-ink-tertiary">
             {row.original.ip_address ?? "—"}
           </span>
         ),
@@ -264,39 +264,39 @@ export default function AuditPage() {
         {selected ? (
           <div className="flex flex-col gap-space-7">
             <dl className="grid gap-space-6 sm:grid-cols-2">
-              <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-                <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">Actor</dt>
+              <div className="rounded-md border border-border bg-surface-muted p-space-6">
+                <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">Actor</dt>
                 <dd className="mt-space-3 text-sm text-ink-secondary">
                   {selected.actor_name ?? "System"}
-                  <span className="block text-[11px] text-ink-tertiary">
+                  <span className="block text-xs text-ink-tertiary">
                     {selected.actor_email ?? "No actor"}
                   </span>
                 </dd>
               </div>
-              <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-                <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+              <div className="rounded-md border border-border bg-surface-muted p-space-6">
+                <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
                   IP address
                 </dt>
                 <dd className="mt-space-3 font-mono text-sm text-ink-secondary">
                   {selected.ip_address ?? "—"}
                 </dd>
               </div>
-              <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-                <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+              <div className="rounded-md border border-border bg-surface-muted p-space-6">
+                <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
                   Target
                 </dt>
                 <dd className="mt-space-3 text-sm text-ink-secondary">
                   {humanize(selected.target_type ?? "system")}
-                  <span className="mt-space-2 block break-all font-mono text-[10px] text-ink-tertiary">
+                  <span className="mt-space-2 block break-all font-mono text-xs text-ink-tertiary">
                     {selected.target_id ?? "—"}
                   </span>
                 </dd>
               </div>
-              <div className="rounded-md border border-border bg-surface-base/30 p-space-6">
-                <dt className="text-[11px] uppercase tracking-[0.08em] text-ink-tertiary">
+              <div className="rounded-md border border-border bg-surface-muted p-space-6">
+                <dt className="text-xs uppercase tracking-[0.08em] text-ink-tertiary">
                   Record ID
                 </dt>
-                <dd className="mt-space-3 break-all font-mono text-[10px] text-ink-secondary">
+                <dd className="mt-space-3 break-all font-mono text-xs text-ink-secondary">
                   {selected.id}
                 </dd>
               </div>
@@ -306,7 +306,7 @@ export default function AuditPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
                 Metadata
               </p>
-              <pre className="scrollbar-thin max-h-72 overflow-auto rounded-md border border-border bg-surface-base/60 p-space-7 font-mono text-[11px] leading-relaxed text-ink-secondary">
+              <pre className="scrollbar-thin max-h-72 overflow-auto rounded-md border border-border bg-surface-raised p-space-7 font-mono text-xs leading-relaxed text-ink-secondary">
                 {JSON.stringify(metadata, null, 2)}
               </pre>
             </div>

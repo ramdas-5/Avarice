@@ -186,7 +186,7 @@ export function TransactionDetailDialog({
             </Alert>
           ) : null}
 
-          <div className="flex items-center justify-between gap-space-6 rounded-lg border border-border bg-surface-base/40 p-space-8">
+          <div className="flex items-center justify-between gap-space-6 rounded-lg border border-border bg-surface-muted p-space-8">
             <div className="flex items-center gap-space-6">
               <span className="inline-flex size-10 items-center justify-center rounded-md bg-brand-accent/10 text-brand-accent">
                 <TypeIcon aria-hidden="true" className="size-5" />
@@ -226,31 +226,31 @@ export function TransactionDetailDialog({
             </DetailRow>
             <DetailRow label="Initiated by">
               {transaction.initiated_by?.full_name ?? "—"}
-              <span className="block text-[11px] text-ink-tertiary">
+              <span className="block text-xs text-ink-tertiary">
                 {transaction.initiated_by?.email}
               </span>
             </DetailRow>
             <DetailRow label="Approved by">
               {transaction.approved_by?.full_name ?? "Not required / pending"}
               {transaction.approved_at ? (
-                <span className="block text-[11px] text-ink-tertiary">
+                <span className="block text-xs text-ink-tertiary">
                   {formatDateTime(transaction.approved_at)}
                 </span>
               ) : null}
             </DetailRow>
             <DetailRow label="Idempotency key">
-              <span className="break-all font-mono text-[11px]">{transaction.idempotency_key}</span>
+              <span className="break-all font-mono text-xs">{transaction.idempotency_key}</span>
             </DetailRow>
             {transaction.reversal_of_id ? (
               <DetailRow label="Reverses">
-                <span className="break-all font-mono text-[11px]">
+                <span className="break-all font-mono text-xs">
                   {transaction.reversal_of_id}
                 </span>
               </DetailRow>
             ) : null}
           </dl>
 
-          <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-base/40 p-space-7 text-xs leading-relaxed text-ink-tertiary">
+          <div className="flex items-start gap-space-6 rounded-md border border-border bg-surface-muted p-space-7 text-xs leading-relaxed text-ink-tertiary">
             <ArrowRightLeft aria-hidden="true" className="mt-space-1 size-4 shrink-0 text-brand-accent" />
             <p>
               Ledger entries are never edited or deleted. Approvals, rejections, and reversals are

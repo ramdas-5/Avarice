@@ -3,127 +3,156 @@
 @tailwind utilities;
 
 /*
- * Avarice 2.O design tokens — source: download.md (design.md).
+ * Avarice 2.O design tokens — source: new_design.md (Fabric.vc system).
  * Components must consume these semantic variables, never raw hex values.
  */
 @layer base {
   :root {
-    /* Brand palette */
-    --color-text-primary: #161616;
-    --color-text-secondary: #f3f1ee;
-    --color-text-tertiary: #9a9896;
+    /*
+     * Brand palette.
+     * text.primary = #333333, text.tertiary = #222222 (used as the strong
+     * heading tone), text.inverse = #313131 (text placed on the orange accent).
+     * A muted, AA-safe neutral is derived for tertiary/supporting copy because
+     * the source palette provides no lighter neutral.
+     */
+    --color-text-primary: #333333;
+    --color-text-secondary: #222222;
+    --color-text-tertiary: #5c5c5c;
+    --color-text-inverse: #313131;
     --color-surface-muted: #ffffff;
     --color-surface-base: #000000;
-    --color-surface-raised: #0b0a0d;
-    --color-accent: #ff5d22;
+    --color-surface-raised: #f5f7fa;
+    --color-surface-strong: #f37021;
+    /*
+     * AA-safe derivative of surface.strong for accent text, icons and borders
+     * on light surfaces (the raw brand orange is 2.9:1 against white).
+     * Filled accent surfaces keep the exact brand tone via surface.strong.
+     */
+    --color-accent: #b23a0b;
     /* Derived AA-safe status tokens; the brand palette defines no status hues. */
     --color-danger: #b42318;
     --color-danger-foreground: #ffffff;
-    --color-success: #1a7f37;
+    --color-success: #146c2e;
     --color-success-foreground: #ffffff;
-    --color-warning: #9a6700;
+    --color-warning: #8a5a00;
     --color-warning-foreground: #ffffff;
-    --chart-1: var(--color-accent);
+    --chart-1: var(--color-surface-strong);
     --chart-2: #1a7f37;
-    --chart-3: #9a6700;
+    --chart-3: #8a5a00;
     --chart-4: #0969da;
     --chart-5: #8250df;
 
+    /*
+     * Channel mirrors of the palette, consumed by Tailwind as
+     * rgb(var(--token-rgb) / <alpha-value>) so opacity utilities such as
+     * bg-brand-accent/10 and hover:bg-primary/90 compile correctly.
+     */
+    --color-text-primary-rgb: 51 51 51;
+    --color-text-secondary-rgb: 34 34 34;
+    --color-text-tertiary-rgb: 92 92 92;
+    --color-text-inverse-rgb: 49 49 49;
+    --color-surface-muted-rgb: 255 255 255;
+    --color-surface-base-rgb: 0 0 0;
+    --color-surface-raised-rgb: 245 247 250;
+    --color-surface-strong-rgb: 243 112 33;
+    --color-accent-rgb: 178 58 11;
+    --color-danger-rgb: 180 35 24;
+    --color-success-rgb: 20 108 46;
+    --color-warning-rgb: 138 90 0;
+
     /* Typography */
-    --font-family-primary: "Figtree", Arial, sans-serif;
+    --font-family-primary: "Ralegrotesk Regular", Arial, sans-serif;
     --font-size-base: 16px;
     --font-weight-base: 400;
-    --line-height-base: 24px;
+    --line-height-base: 22px;
 
-    /* Spacing scale */
-    --space-1: 1px;
-    --space-2: 3px;
-    --space-3: 4px;
-    --space-4: 4.4px;
-    --space-5: 5.4px;
-    --space-6: 8px;
-    --space-7: 10px;
-    --space-8: 11px;
+    /* Spacing scale: 5px, 8px, 9px, 10px, 12px, 14px, 15px, 16px. */
+    --space-1: 5px;
+    --space-2: 8px;
+    --space-3: 9px;
+    --space-4: 10px;
+    --space-5: 12px;
+    --space-6: 14px;
+    --space-7: 15px;
+    --space-8: 16px;
 
-    /* Radius scale */
-    --radius-xs: 8px;
-    --radius-sm: 10px;
-    --radius-md: 11px;
-    --radius-lg: 17px;
-    --radius-xl: 18px;
-    --radius-2xl: 21px;
-    --radius-step7: 22px;
-    --radius-step8: 23px;
+    /*
+     * Radius scale: the system defines a 6px container radius and a 50px pill
+     * radius. Larger steps alias the container radius to avoid one-off values.
+     */
+    --radius-xs: 6px;
+    --radius-sm: 50px;
+    --radius-md: var(--radius-xs);
+    --radius-lg: var(--radius-xs);
+    --radius-xl: var(--radius-xs);
+    --radius-2xl: var(--radius-xs);
+    --radius-step7: var(--radius-xs);
+    --radius-step8: var(--radius-xs);
 
-    /* Elevation */
-    --shadow-1: rgba(255, 93, 34, 0.35) 0px 10px 30px 0px;
+    /* Elevation: neutral, derived because the palette defines no shadow token. */
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.08);
 
-    /* Motion */
-    --motion-instant: 250ms;
-    --motion-fast: 300ms;
-    --motion-normal: 350ms;
-    --motion-slow: 400ms;
-    --motion-slower: 450ms;
-    --motion-step6: 500ms;
-    --motion-step7: 600ms;
-    --motion-step8: 900ms;
+    /* Motion: the system defines a single 200ms duration. */
+    --motion-instant: 200ms;
+    --motion-fast: 200ms;
+    --motion-normal: 200ms;
+    --motion-slow: 200ms;
+    --motion-slower: 200ms;
+    --motion-step6: 200ms;
+    --motion-step7: 200ms;
+    --motion-step8: 200ms;
 
     /* shadcn/ui semantic mapping — light theme */
     --background: var(--color-surface-muted);
     --foreground: var(--color-text-primary);
-    --card: var(--color-surface-muted);
+    --card: var(--color-surface-raised);
     --card-foreground: var(--color-text-primary);
     --popover: var(--color-surface-muted);
     --popover-foreground: var(--color-text-primary);
-    --primary: var(--color-text-primary);
+    --primary: var(--color-surface-strong);
     --primary-foreground: var(--color-text-secondary);
-    --secondary: var(--color-text-secondary);
+    --secondary: var(--color-surface-raised);
     --secondary-foreground: var(--color-text-primary);
-    --muted: var(--color-text-secondary);
-    --muted-foreground: #5f5d5b; /* AA-safe derivative of text.tertiary */
-    --accent: var(--color-accent);
-    --accent-foreground: var(--color-text-primary);
+    --muted: var(--color-surface-raised);
+    --muted-foreground: var(--color-text-tertiary);
+    --accent: var(--color-surface-strong);
+    --accent-foreground: var(--color-text-secondary);
     --destructive: var(--color-danger);
     --destructive-foreground: var(--color-danger-foreground);
-    --border: rgba(22, 22, 22, 0.14);
-    --input: rgba(22, 22, 22, 0.18);
+    /* Solid equivalents of the translucent #333 hairlines used in the palette. */
+    --border: #e3e3e3; /* ~14% #333 over white */
+    --input: #8a8a8a; /* AA-safe field boundary (3.4:1 against white) */
     --ring: var(--color-accent);
     --success: var(--color-success);
     --success-foreground: var(--color-success-foreground);
     --warning: var(--color-warning);
     --warning-foreground: var(--color-warning-foreground);
-    --radius: var(--radius-md);
-  }
+    --radius: var(--radius-xs);
 
-  /* Dark-first theme (the brand surfaces are black/raised black). */
-  .dark {
-    --background: var(--color-surface-base);
-    --foreground: var(--color-text-secondary);
-    --card: var(--color-surface-raised);
-    --card-foreground: var(--color-text-secondary);
-    --popover: var(--color-surface-raised);
-    --popover-foreground: var(--color-text-secondary);
-    --primary: var(--color-accent);
-    --primary-foreground: var(--color-text-primary);
-    --secondary: var(--color-surface-raised);
-    --secondary-foreground: var(--color-text-secondary);
-    --muted: var(--color-surface-raised);
-    --muted-foreground: var(--color-text-tertiary);
-    --accent: var(--color-surface-raised);
-    --accent-foreground: var(--color-text-secondary);
-    --destructive: #ff7b72;
-    --destructive-foreground: var(--color-text-primary);
-    --success: #3fb950;
-    --success-foreground: var(--color-text-primary);
-    --warning: #d29922;
-    --warning-foreground: var(--color-text-primary);
-    --chart-2: #3fb950;
-    --chart-3: #d29922;
-    --chart-4: #58a6ff;
-    --chart-5: #bc8cff;
-    --border: rgba(243, 241, 238, 0.14);
-    --input: rgba(243, 241, 238, 0.18);
-    --ring: var(--color-accent);
+    /* Channel mirrors for Tailwind opacity utilities. */
+    --background-rgb: var(--color-surface-muted-rgb);
+    --foreground-rgb: var(--color-text-primary-rgb);
+    --card-rgb: var(--color-surface-raised-rgb);
+    --card-foreground-rgb: var(--color-text-primary-rgb);
+    --popover-rgb: var(--color-surface-muted-rgb);
+    --popover-foreground-rgb: var(--color-text-primary-rgb);
+    --primary-rgb: var(--color-surface-strong-rgb);
+    --primary-foreground-rgb: var(--color-text-secondary-rgb);
+    --secondary-rgb: var(--color-surface-raised-rgb);
+    --secondary-foreground-rgb: var(--color-text-primary-rgb);
+    --muted-rgb: var(--color-surface-raised-rgb);
+    --muted-foreground-rgb: var(--color-text-tertiary-rgb);
+    --accent-rgb: var(--color-surface-strong-rgb);
+    --accent-foreground-rgb: var(--color-text-secondary-rgb);
+    --destructive-rgb: var(--color-danger-rgb);
+    --destructive-foreground-rgb: 255 255 255;
+    --border-rgb: 227 227 227;
+    --input-rgb: 138 138 138;
+    --ring-rgb: var(--color-accent-rgb);
+    --success-rgb: var(--color-success-rgb);
+    --success-foreground-rgb: 255 255 255;
+    --warning-rgb: var(--color-warning-rgb);
+    --warning-foreground-rgb: 255 255 255;
   }
 
   * {
@@ -132,7 +161,7 @@
 
   html {
     @apply bg-background;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
@@ -152,7 +181,7 @@
 
   ::selection {
     background: var(--color-accent);
-    color: var(--color-text-primary);
+    color: var(--color-surface-muted);
   }
 }
 
@@ -161,12 +190,12 @@
     background-image:
       radial-gradient(
         ellipse 80% 55% at 15% -10%,
-        rgba(255, 93, 34, 0.16),
+        rgba(243, 112, 33, 0.1),
         transparent 60%
       ),
       radial-gradient(
         ellipse 60% 45% at 100% 0%,
-        rgba(255, 93, 34, 0.08),
+        rgba(243, 112, 33, 0.05),
         transparent 65%
       );
     background-attachment: fixed;
@@ -174,15 +203,15 @@
 
   .surface-grid {
     background-image:
-      linear-gradient(rgba(243, 241, 238, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(243, 241, 238, 0.035) 1px, transparent 1px);
+      linear-gradient(rgba(51, 51, 51, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(51, 51, 51, 0.035) 1px, transparent 1px);
     background-size: 48px 48px;
     mask-image: linear-gradient(to bottom, black, transparent 85%);
   }
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgba(243, 241, 238, 0.22) transparent;
+    scrollbar-color: rgba(51, 51, 51, 0.24) transparent;
   }
 
   .scrollbar-thin::-webkit-scrollbar {
@@ -191,7 +220,7 @@
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: rgba(243, 241, 238, 0.22);
+    background: rgba(51, 51, 51, 0.24);
     border-radius: var(--radius-xs);
   }
 }
@@ -208,9 +237,9 @@
 .skeleton {
   background: linear-gradient(
     90deg,
-    rgba(243, 241, 238, 0.06) 25%,
-    rgba(243, 241, 238, 0.12) 50%,
-    rgba(243, 241, 238, 0.06) 75%
+    rgba(51, 51, 51, 0.05) 25%,
+    rgba(51, 51, 51, 0.11) 50%,
+    rgba(51, 51, 51, 0.05) 75%
   );
   background-size: 800px 100%;
   animation: shimmer 1.6s infinite linear;

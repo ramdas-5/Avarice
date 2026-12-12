@@ -10,10 +10,10 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       ref={ref}
       type={type}
       className={cn(
-        "flex h-10 w-full rounded-md border border-input bg-surface-muted/[0.03] px-space-8 py-space-6 text-sm text-ink-secondary",
-        "placeholder:text-ink-tertiary/70",
+        "flex h-10 w-full rounded-md border border-input bg-surface-muted px-space-8 py-space-6 text-sm text-ink-secondary",
+        "placeholder:text-ink-tertiary",
         "transition-colors duration-fast",
-        "hover:border-input/80",
+        "hover:border-ink-tertiary",
         "focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/40",
@@ -32,9 +32,9 @@ const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-24 w-full rounded-md border border-input bg-surface-muted/[0.03] px-space-8 py-space-6 text-sm text-ink-secondary",
-      "placeholder:text-ink-tertiary/70",
-      "transition-colors duration-fast hover:border-input/80",
+      "flex min-h-24 w-full rounded-md border border-input bg-surface-muted px-space-8 py-space-6 text-sm text-ink-secondary",
+      "placeholder:text-ink-tertiary",
+      "transition-colors duration-fast hover:border-ink-tertiary",
       "focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
       "disabled:cursor-not-allowed disabled:opacity-50",
       "aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/40",

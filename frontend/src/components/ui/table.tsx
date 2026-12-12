@@ -42,7 +42,7 @@ const TableFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <tfoot
     ref={ref}
-    className={cn("border-t border-border bg-surface-muted/[0.02] font-medium", className)}
+    className={cn("border-t border-border bg-foreground/[0.02] font-medium", className)}
     {...props}
   />
 ));
@@ -55,7 +55,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b border-border/70 transition-colors duration-fast hover:bg-surface-muted/[0.025]",
+      "border-b border-border/70 transition-colors duration-fast hover:bg-foreground/[0.025]",
       className,
     )}
     {...props}

@@ -59,7 +59,7 @@ export default function AccountsPage() {
             <span className="font-mono text-xs tracking-wider text-ink-secondary">
               {row.original.account_number}
             </span>
-            <span className="text-[11px] text-ink-tertiary">{row.original.currency}</span>
+            <span className="text-xs text-ink-tertiary">{row.original.currency}</span>
           </div>
         ),
       },
@@ -72,7 +72,7 @@ export default function AccountsPage() {
             <span className="text-sm text-ink-secondary">
               {row.original.user?.full_name ?? "Account holder"}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {row.original.user?.email ?? "—"}
             </span>
           </div>

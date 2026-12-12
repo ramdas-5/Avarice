@@ -58,14 +58,14 @@ export default function UsersPage() {
         accessorFn: (row) => row.full_name,
         cell: ({ row }) => (
           <div className="flex items-center gap-space-6">
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-accent/10 text-[10px] font-bold text-brand-accent">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-accent/10 text-xs font-bold text-brand-accent">
               {initials(row.original.full_name)}
             </span>
             <div className="flex min-w-0 flex-col gap-space-2">
               <span className="truncate text-sm font-medium text-ink-secondary">
                 {row.original.full_name}
               </span>
-              <span className="truncate text-[11px] text-ink-tertiary">
+              <span className="truncate text-xs text-ink-tertiary">
                 {row.original.email}
               </span>
             </div>

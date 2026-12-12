@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Avarice 2.O">
-  <rect width="64" height="64" rx="14" fill="#ff5d22" />
-  <path d="M20 47 32 16l12 31h-7.4l-2.2-6.4h-9.2L23.1 47H20Zm9-11.9h6.4L32 24.6l-3 10.5Z" fill="#161616" />
+  <rect width="64" height="64" rx="6" fill="#f37021" />
+  <path d="M20 47 32 16l12 31h-7.4l-2.2-6.4h-9.2L23.1 47H20Zm9-11.9h6.4L32 24.6l-3 10.5Z" fill="#313131" />
   <rect y="51" width="64" height="13" fill="#000" fill-opacity="0.22" />
 </svg>

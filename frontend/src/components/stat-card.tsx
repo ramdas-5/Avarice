@@ -29,7 +29,7 @@ export function StatCard({
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
           {label}
         </p>
-        <span className="inline-flex size-8 items-center justify-center rounded-sm border border-border bg-surface-base/50">
+        <span className="inline-flex size-8 items-center justify-center rounded-sm border border-border bg-surface-muted">
           <Icon aria-hidden="true" className={cn("size-4", toneClasses[tone])} />
         </span>
       </div>

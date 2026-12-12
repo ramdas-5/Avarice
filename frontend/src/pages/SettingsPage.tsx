@@ -248,7 +248,7 @@ export default function SettingsPage() {
                 <Skeleton className="h-16 w-full" />
               ) : (
                 <>
-                  <div className="flex items-center gap-space-6 rounded-md border border-border bg-surface-base/30 p-space-7">
+                  <div className="flex items-center gap-space-6 rounded-md border border-border bg-surface-muted p-space-7">
                     <span
                       className={
                         frozen

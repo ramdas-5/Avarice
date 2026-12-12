@@ -7,7 +7,7 @@ export function BrandMark({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative inline-flex size-8 items-center justify-center overflow-hidden rounded-md bg-brand-accent text-primary-foreground shadow-1",
+        "relative inline-flex size-8 items-center justify-center overflow-hidden rounded-md bg-surface-strong text-primary-foreground shadow-1",
         className,
       )}
     >
@@ -35,7 +35,7 @@ export function Brand({
           <span className="text-sm font-semibold tracking-tight text-ink-secondary">
             Avarice <span className="text-brand-accent">2.O</span>
           </span>
-          <span className="mt-space-2 text-[10px] uppercase tracking-[0.22em] text-ink-tertiary">
+          <span className="mt-space-2 text-xs uppercase tracking-[0.22em] text-ink-tertiary">
             Banking console
           </span>
         </span>
@@ -46,7 +46,7 @@ export function Brand({
 
 export function BrandFooter() {
   return (
-    <p className="text-[10px] leading-relaxed text-ink-tertiary/80">
+    <p className="text-xs leading-relaxed text-ink-tertiary">
       Provisioned access only. Every action is audited.
     </p>
   );

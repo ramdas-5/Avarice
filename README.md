@@ -40,8 +40,10 @@ Avarice 2.O/
 │   └── seed.py              one-shot ADMIN bootstrap
 ├── frontend/                React + TypeScript + Vite + Tailwind console
 ├── agent.md                 Architecture, RBAC, and financial-integrity rules
-├── download.md              Design tokens and visual system
-├── download (1).md          Implementation standards
+├── new_design.md            Design tokens and visual system (current)
+├── new_skill.md             Design-system implementation rules (current)
+├── download.md              Previous design brief (legacy)
+├── download (1).md          Previous implementation standards (legacy)
 └── README.md
 ```
 
@@ -292,13 +294,14 @@ Vite build, SPA rewrite, immutable asset caching, and baseline security headers;
 
 `frontend/src/index.css` and `frontend/tailwind.config.ts` implement the supplied visual system:
 
-- Figtree / Arial / sans-serif, base 16px / 400 / 24px
-- Dark-first palette: black surfaces, raised `#0b0a0d`, ink `#f3f1ee`, `#9a9896`, accent `#ff5d22`
+- Ralegrotesk Regular / Arial / sans-serif, base 16px / 400 / 22px
+- Light palette: white surfaces, raised `#f5f7fa`, ink `#333333` / `#222222` / `#5c5c5c`, accent `#f37021`
+  (text-safe accent `#b23a0b` for AA contrast on white)
 - Derived AA-safe success/warning/danger and chart tokens
-- Radii 8–23px, spacing 1–11px, motion 250–900ms
+- Radii 6px containers / 50px pills, spacing 5–16px, motion 200ms
 - Semantic shadcn/ui variables, global `:focus-visible` outline, reduced-motion support
 
-Components consume semantic classes (`bg-card`, `text-ink-secondary`, `border-border`, `text-brand-accent`) rather than hard-coded colors.
+Components consume semantic classes (`bg-card`, `text-ink-secondary`, `border-border`, `text-brand-accent`) rather than hard-coded colors. Color tokens are exposed as RGB channels so utility opacity modifiers such as `bg-brand-accent/10` compile correctly.
 
 ---
 

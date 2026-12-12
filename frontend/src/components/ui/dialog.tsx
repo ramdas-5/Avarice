@@ -111,7 +111,7 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog-panel relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-raised shadow-1 sm:rounded-xl",
+          "dialog-panel relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-muted shadow-1 sm:rounded-xl",
           SIZE_CLASSES[size],
         )}
       >
@@ -136,7 +136,7 @@ export function Dialog({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close dialog"
-            className="rounded-sm p-space-3 text-ink-tertiary transition-colors duration-fast hover:bg-surface-muted/10 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm p-space-3 text-ink-tertiary transition-colors duration-fast hover:bg-foreground/10 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -145,7 +145,7 @@ export function Dialog({
         <div className="scrollbar-thin overflow-y-auto p-space-8">{children}</div>
 
         {footer ? (
-          <div className="flex flex-col-reverse gap-space-6 border-t border-border bg-surface-base/40 p-space-8 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-space-6 border-t border-border bg-surface-raised p-space-8 sm:flex-row sm:justify-end">
             {footer}
           </div>
         ) : null}

@@ -74,10 +74,10 @@ export default function TransactionsPage() {
         header: "Reference",
         cell: ({ row }) => (
           <div className="flex flex-col gap-space-2">
-            <span className="font-mono text-[11px] tracking-wide text-ink-secondary">
+            <span className="font-mono text-xs tracking-wide text-ink-secondary">
               {row.original.reference_id}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {formatDateTime(row.original.created_at)}
             </span>
           </div>
@@ -104,7 +104,7 @@ export default function TransactionsPage() {
         cell: ({ row }) => {
           const { from_account, to_account } = row.original;
           return (
-            <div className="flex flex-col gap-space-2 text-[11px]">
+            <div className="flex flex-col gap-space-2 text-xs">
               <span className="text-ink-secondary">
                 <span className="text-ink-tertiary">From </span>
                 {from_account ? (
@@ -149,7 +149,7 @@ export default function TransactionsPage() {
             <span className="text-sm text-ink-secondary">
               {row.original.initiated_by?.full_name ?? "—"}
             </span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span className="text-xs text-ink-tertiary">
               {row.original.reversal_of_id ? "Reversal entry" : "Original entry"}
             </span>
           </div>

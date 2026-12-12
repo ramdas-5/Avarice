@@ -299,7 +299,7 @@ export function TransferDialog({
         </div>
 
         {user?.role === "CONSUMER" ? (
-          <p className="text-[11px] leading-relaxed text-ink-tertiary">
+          <p className="text-xs leading-relaxed text-ink-tertiary">
             Transfers above the bank's high-value threshold are held for manager
             approval. Your daily transfer limit applies to all outgoing activity.
           </p>
@@ -489,7 +489,7 @@ export function CashDialog({
           </div>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-ink-tertiary">
+        <p className="text-xs leading-relaxed text-ink-tertiary">
           Amounts above the bank's high-value threshold are submitted for manager
           approval before balances change.
         </p>
@@ -663,7 +663,7 @@ export function CashRequestDialog({
           </div>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-ink-tertiary">
+        <p className="text-xs leading-relaxed text-ink-tertiary">
           Requests post nothing until a staff member or manager approves them. Staff can decide
           deposit and withdrawal requests; managers can also review anything staff submit.
         </p>

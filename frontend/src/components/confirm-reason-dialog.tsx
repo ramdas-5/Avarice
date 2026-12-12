@@ -105,7 +105,7 @@ export function ReasonDialog({
             onChange={(event) => setReason(event.target.value)}
             placeholder={placeholder}
           />
-          <p className="flex items-center gap-space-3 text-[11px] text-ink-tertiary">
+          <p className="flex items-center gap-space-3 text-xs text-ink-tertiary">
             <AlertTriangle aria-hidden="true" className="size-3.5" />
             This reason is written to the immutable audit log.
           </p>
