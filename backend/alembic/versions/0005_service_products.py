@@ -96,8 +96,16 @@ ENUMS: dict[str, list[str]] = {
 }
 
 
+# Enum types that earlier revisions already created (0001_initial_schema).
+# They are referenced here but must not be created or dropped again.
+EXISTING_ENUMS: dict[str, list[str]] = {
+    "user_role": ["ADMIN", "MANAGER", "STAFF", "CONSUMER"],
+}
+
+
 def _enum(name: str) -> postgresql.ENUM:
-    return postgresql.ENUM(*ENUMS[name], name=name, create_type=False)
+    values = ENUMS.get(name) or EXISTING_ENUMS[name]
+    return postgresql.ENUM(*values, name=name, create_type=False)
 
 
 def _money_default(value: str) -> sa.TextClause:
@@ -118,7 +126,12 @@ def upgrade() -> None:
         sa.Column("branch_name", sa.String(120), nullable=False),
         sa.Column("branch_code", sa.String(12), nullable=False),
         sa.Column("address", sa.String(255), nullable=True),
-        sa.Column("status", _enum("branch_status"), server_default=sa.text("'ACTIVE'"), nullable=False),
+        sa.Column(
+            "status",
+            _enum("branch_status"),
+            server_default=sa.text("'ACTIVE'"),
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=NOW, nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_branches"),
         sa.UniqueConstraint("branch_code", name="uq_branches_branch_code"),
@@ -147,7 +160,12 @@ def upgrade() -> None:
         sa.Column("beneficiary_name", sa.String(120), nullable=False),
         sa.Column("account_number", sa.String(20), nullable=False),
         sa.Column("bank_name", sa.String(120), nullable=False),
-        sa.Column("status", _enum("beneficiary_status"), server_default=sa.text("'ACTIVE'"), nullable=False),
+        sa.Column(
+            "status",
+            _enum("beneficiary_status"),
+            server_default=sa.text("'ACTIVE'"),
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=NOW, nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_beneficiaries"),
         sa.CheckConstraint(
