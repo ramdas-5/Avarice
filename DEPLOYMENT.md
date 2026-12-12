@@ -254,6 +254,10 @@ seeds the admin, then calls the Render deploy hook.
    | `INITIAL_ADMIN_PASSWORD` | optional; omit and the seed generates a strong one. Minimum 12 chars if set |
    | `INITIAL_ADMIN_FULL_NAME` | optional, defaults to `System Administrator` |
 
+   Optional repository **variable** (same screen, **Variables** tab): `API_BASE_URL` —
+   the public API origin used by the post-deploy commit check. It defaults to
+   `https://avarice-api.onrender.com`; set it if your Render URL differs.
+
 2. Run it: GitHub → **Actions** → **Backend — migrate & deploy** → **Run workflow** → branch `main`:
    - `seed_admin`: **true** (first run only)
    - `deploy`: **true**
@@ -550,7 +554,9 @@ python seed.py --email admin@yourdomain.com --reset-password
 | `alembic` hangs or fails with DDL errors | pooled (PgBouncer) endpoint used for migrations | Use the direct URL (`DATABASE_URL_DIRECT`) |
 | Actions job fails in ~20 s, exit code 1, no Alembic output | a required secret is missing/empty | Read the *Preflight — verify secrets* step — it names the missing secret (§4) |
 | Actions: `::error::Cannot reach Neon: ...` | bad direct URL, suspended Neon project, or blocked runner IP | Copy the direct URL from Neon again; open the Neon console to confirm the project is awake |
-| Actions: `RENDER_DEPLOY_HOOK_URL is not set; deploy skipped.` | the hook secret was never added | Create the hook (§3.3) and store it as a repository secret |
+| Actions: `RENDER_DEPLOY_HOOK_URL is not set, so Render was not triggered` | the hook secret was never added — the job now **fails** instead of silently leaving the old API live | Create the hook (§3.3) and store it as a repository secret |
+| Deploy succeeded but the UI still gets 404 for a new endpoint | Render never picked up the commit (missing hook, failed build, or the hook belongs to another service) | Open Render → your service → **Events**; use **Manual Deploy → Deploy latest commit**. The Actions job now fails unless `/health` reports the pushed commit |
+| `/health` returns no `commit` field | the live service is running code from before the commit-verification change | Redeploy the latest commit; the field is added at boot |
 | `relation "users" does not exist` on first login | migrations never ran | Run the Actions workflow (§4) or `alembic upgrade head` locally |
 | Login returns 401 right after seeding | seed failed, or different database | Check the Actions log; `alembic current` against the pooled URL |
 | 403 `PASSWORD_CHANGE_REQUIRED` | forced first-login rotation | Call `POST /api/v1/auth/change-password` |

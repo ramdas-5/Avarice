@@ -10,6 +10,9 @@ name: Backend — migrate & deploy
 #   RENDER_DEPLOY_HOOK_URL  Render -> service -> Settings -> Deploy Hook
 # Optional (only needed for the seed step):
 #   INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD, INITIAL_ADMIN_FULL_NAME
+# Optional repository *variable* (Settings -> Secrets and variables -> Actions
+# -> Variables): API_BASE_URL. The post-deploy check defaults to
+# https://avarice-api.onrender.com and compares /health's commit with the push.
 
 on:
   push:
@@ -35,7 +38,7 @@ concurrency:
 jobs:
   migrate-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -203,13 +206,14 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          # A missing hook must not fail a run that already migrated and seeded
-          # the database: the schema is up to date either way, and Render can be
-          # deployed from its dashboard. Warn (visible in Annotations) and skip.
+          # Failing loudly is deliberate: a missing hook means the new API code
+          # is NOT live, even though migrations already ran. A warning hid this
+          # for a full release once (the frontend shipped /loans while the API
+          # still returned 404). Use workflow_dispatch with deploy=false for a
+          # migrations-only run.
           if [ -z "$HOOK" ]; then
-            echo "::warning::RENDER_DEPLOY_HOOK_URL is not set; deploy skipped. Render -> your service -> Settings -> Deploy Hook -> Create Deploy Hook, then store the URL as a repository secret."
-            echo "Render deploy skipped (no hook configured). Migrations and seeding succeeded."
-            exit 0
+            echo "::error::RENDER_DEPLOY_HOOK_URL is not set, so Render was not triggered and the new API code is NOT live. Render -> your service -> Settings -> Deploy Hook -> Create Deploy Hook, store the URL as the repository secret RENDER_DEPLOY_HOOK_URL, then re-run this workflow (or use Manual Deploy -> Deploy latest commit)."
+            exit 1
           fi
           if ! response=$(curl -sS -o hooks-body.txt -w '%{http_code}' -X POST "$HOOK"); then
             echo "::error::Could not reach the Render deploy hook (network/DNS failure)."
@@ -222,3 +226,26 @@ jobs:
             head -c 300 hooks-body.txt
             exit 1
           fi
+
+      - name: Verify the deployed commit
+        if: ${{ github.event_name == 'push' || github.event.inputs.deploy == 'true' }}
+        env:
+          # Override this repository variable if the Render service URL changes.
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://avarice-api.onrender.com' }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          expected="${EXPECTED_SHA:0:7}"
+          echo "Waiting for Render to serve commit $expected at $API_BASE_URL/health"
+          for attempt in $(seq 1 60); do
+            body=$(curl -fsS --max-time 20 "$API_BASE_URL/health" 2>/dev/null || true)
+            actual=$(printf '%s' "$body" | python -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true)
+            if [ -n "$actual" ] && [ "${actual:0:7}" = "$expected" ]; then
+              echo "Deployed commit verified: $actual"
+              exit 0
+            fi
+            echo "Attempt $attempt: live commit is '${actual:-unreachable}', waiting 15s…"
+            sleep 15
+          done
+          echo "::error::Render did not serve commit $expected within 15 minutes, so the live API is stale. Open Render -> avarice-api -> Events and inspect the latest deploy. If it failed, fix the build and use Manual Deploy -> Deploy latest commit. If the service URL changed, set the API_BASE_URL repository variable."
+          exit 1
+

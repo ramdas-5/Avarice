@@ -84,7 +84,7 @@ uvicorn app.main:app --reload
 
 The API is available at `http://localhost:8000`:
 
-- `GET /health` — liveness
+- `GET /health` — liveness, environment, and deployed commit SHA
 - `GET /health/db` — database connectivity
 - `GET /docs` — OpenAPI/Swagger
 - `GET /api/v1/...` — versioned application API

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -21,6 +22,13 @@ from app.core.errors import AppError
 from app.db.session import engine, get_db
 
 settings = get_settings()
+
+# Render injects the deployed commit; the deploy workflow compares it with the
+# push SHA to prove the live service really picked up the new code. Local runs
+# report "unknown".
+BUILD_COMMIT = (
+    os.getenv("RENDER_GIT_COMMIT") or os.getenv("GIT_COMMIT") or "unknown"
+)
 
 
 @asynccontextmanager
@@ -119,7 +127,11 @@ async def root() -> dict[str, str]:
 async def health() -> dict[str, str]:
     """Liveness probe — does not touch the database."""
 
-    return {"status": "ok", "environment": settings.app_env}
+    return {
+        "status": "ok",
+        "environment": settings.app_env,
+        "commit": BUILD_COMMIT,
+    }
 
 
 @app.get("/health/db", tags=["system"])
