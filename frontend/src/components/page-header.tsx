@@ -18,7 +18,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-col gap-space-6 border-b border-border pb-space-8 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-col gap-space-6 border-b border-border pb-space-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between",
         className,
       )}
     >
@@ -28,12 +28,18 @@ export function PageHeader({
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-4xl font-semibold tracking-tight text-ink-secondary">{title}</h1>
+        <h1 className="wrap-anywhere text-4xl font-semibold tracking-tight text-ink-secondary">
+          {title}
+        </h1>
         {description ? (
           <p className="max-w-2xl text-sm leading-relaxed text-ink-tertiary">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-space-6">{actions}</div> : null}
+      {actions ? (
+        <div className="flex flex-wrap items-center gap-space-4 sm:justify-end sm:gap-space-6">
+          {actions}
+        </div>
+      ) : null}
     </header>
   );
 }

@@ -124,32 +124,38 @@ export default function ProfilePage() {
 
             <dl className="flex flex-col gap-space-6 border-t border-border pt-space-7">
               <div className="flex items-center justify-between gap-space-6">
-                <dt className="inline-flex items-center gap-space-4 text-xs text-ink-tertiary">
+                <dt className="inline-flex shrink-0 items-center gap-space-4 text-xs text-ink-tertiary">
                   <Mail aria-hidden="true" className="size-3.5" />
                   Email
                 </dt>
-                <dd className="truncate text-xs text-ink-secondary">{user.email}</dd>
+                <dd className="min-w-0 truncate text-right text-xs text-ink-secondary">
+                  {user.email}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-space-6">
-                <dt className="inline-flex items-center gap-space-4 text-xs text-ink-tertiary">
+                <dt className="inline-flex shrink-0 items-center gap-space-4 text-xs text-ink-tertiary">
                   <Phone aria-hidden="true" className="size-3.5" />
                   Phone
                 </dt>
-                <dd className="text-xs text-ink-secondary">{user.phone ?? "Not set"}</dd>
+                <dd className="min-w-0 truncate text-right text-xs text-ink-secondary">
+                  {user.phone ?? "Not set"}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-space-6">
-                <dt className="inline-flex items-center gap-space-4 text-xs text-ink-tertiary">
+                <dt className="inline-flex shrink-0 items-center gap-space-4 text-xs text-ink-tertiary">
                   <CalendarDays aria-hidden="true" className="size-3.5" />
                   Member since
                 </dt>
-                <dd className="text-xs text-ink-secondary">{formatDate(user.created_at)}</dd>
+                <dd className="min-w-0 text-right text-xs text-ink-secondary">
+                  {formatDate(user.created_at)}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-space-6">
-                <dt className="inline-flex items-center gap-space-4 text-xs text-ink-tertiary">
+                <dt className="inline-flex shrink-0 items-center gap-space-4 text-xs text-ink-tertiary">
                   <BadgeCheck aria-hidden="true" className="size-3.5" />
                   KYC verified
                 </dt>
-                <dd className="text-xs text-ink-secondary">
+                <dd className="min-w-0 text-right text-xs text-ink-secondary">
                   {user.kyc_verified_at ? formatDateTime(user.kyc_verified_at) : "Not verified"}
                 </dd>
               </div>

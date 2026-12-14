@@ -6,10 +6,10 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.TableHTMLAttributes<HTMLTableElement>
 >(({ className, ...props }, ref) => (
-  <div className="scrollbar-thin w-full overflow-x-auto">
+  <div className="table-scroll scrollbar-thin w-full overflow-x-auto">
     <table
       ref={ref}
-      className={cn("w-full caption-bottom border-collapse text-sm", className)}
+      className={cn("w-full min-w-full caption-bottom border-collapse text-sm", className)}
       {...props}
     />
   </div>
@@ -70,7 +70,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-9 px-space-6 text-left align-middle text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary",
+      "h-9 whitespace-nowrap px-space-6 text-left align-middle text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary",
       className,
     )}
     {...props}

@@ -447,8 +447,8 @@ export default function AccountDetailPage() {
       <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr]">
         <Card className="relative overflow-hidden">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-brand-accent/60" />
-          <CardHeader className="flex-row items-start justify-between gap-space-6">
-            <div className="flex flex-col gap-space-3">
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-space-4">
+            <div className="flex min-w-0 flex-col gap-space-3">
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
                 Available balance
               </p>
@@ -548,7 +548,7 @@ export default function AccountDetailPage() {
         </Button>
       </section>
 
-      <div className="flex items-center gap-space-4 rounded-lg border border-border bg-card p-space-7 text-xs text-ink-tertiary">
+      <div className="flex items-start gap-space-4 rounded-lg border border-border bg-card p-space-7 text-xs text-ink-tertiary">
         <Landmark aria-hidden="true" className="size-4 shrink-0 text-brand-accent" />
         Account identifiers and balances are read from the core ledger. Statements are generated
         from immutable entries only.

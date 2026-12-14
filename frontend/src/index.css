@@ -162,6 +162,11 @@
   html {
     @apply bg-background;
     color-scheme: light;
+    /* Stop mobile browsers from inflating text in landscape. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Clip stray horizontal overflow without breaking position: fixed. */
+    overflow-x: clip;
   }
 
   body {
@@ -171,6 +176,27 @@
     font-weight: var(--font-weight-base);
     line-height: var(--line-height-base);
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: clip;
+    /* Remove the grey flash when tapping links on touch screens. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Media never pushes a small screen wider than the viewport. */
+  img,
+  svg,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+
+  /* Tap targets respond at once and never zoom on double tap. */
+  button,
+  [role="button"],
+  a,
+  summary,
+  label {
+    touch-action: manipulation;
   }
 
   /* WCAG 2.2 AA: always-visible keyboard focus. */
@@ -209,6 +235,12 @@
     mask-image: linear-gradient(to bottom, black, transparent 85%);
   }
 
+  /* Horizontal table scrolling: no page-wide swipe and no rubber banding. */
+  .table-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: rgba(51, 51, 51, 0.24) transparent;
@@ -222,6 +254,13 @@
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background: rgba(51, 51, 51, 0.24);
     border-radius: var(--radius-xs);
+  }
+}
+
+@layer utilities {
+  /* Long words, account numbers, and URLs wrap instead of overflowing cards. */
+  .wrap-anywhere {
+    overflow-wrap: anywhere;
   }
 }
 

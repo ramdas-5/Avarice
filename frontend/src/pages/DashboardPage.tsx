@@ -50,7 +50,7 @@ function TrendChart({
   data: Array<{ date: string; deposits: number; withdrawals: number; transfers: number }>;
 }) {
   return (
-    <div className="h-64 w-full" role="img" aria-label="Transaction volume over time">
+    <div className="h-64 w-full min-w-0" role="img" aria-label="Transaction volume over time">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <defs>
@@ -279,8 +279,8 @@ function StaffDashboard() {
       </section>
 
       <div className="grid gap-8 xl:grid-cols-[1.6fr_1fr]">
-        <Card>
-          <CardHeader className="flex-row items-start justify-between gap-space-6">
+        <Card className="min-w-0">
+          <CardHeader className="flex-col items-start justify-between gap-space-6 sm:flex-row">
             <div className="flex flex-col gap-space-3">
               <CardTitle>Transaction volume</CardTitle>
               <p className="text-sm text-ink-tertiary">
@@ -328,7 +328,7 @@ function StaffDashboard() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Recent activity</CardTitle>
             <p className="text-sm text-ink-tertiary">The latest ledger movements in your scope.</p>
@@ -351,7 +351,7 @@ function StaffDashboard() {
       </div>
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Portfolio mix</CardTitle>
             <p className="text-sm text-ink-tertiary">Accounts by product type.</p>
@@ -400,7 +400,7 @@ function StaffDashboard() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Operational shortcuts</CardTitle>
             <p className="text-sm text-ink-tertiary">Common branch tasks, one click away.</p>
@@ -541,12 +541,12 @@ function ConsumerDashboard() {
                   aria-hidden="true"
                   className="absolute inset-x-0 top-0 h-px bg-brand-accent/50"
                 />
-                <CardHeader className="flex-row items-start justify-between gap-space-6">
-                  <div className="flex flex-col gap-space-2">
+                <CardHeader className="flex-row flex-wrap items-start justify-between gap-space-4">
+                  <div className="flex min-w-0 flex-col gap-space-2">
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
                       {account.account_type === "SAVINGS" ? "Savings account" : "Checking account"}
                     </p>
-                    <p className="font-mono text-sm tracking-wider text-ink-secondary">
+                    <p className="wrap-anywhere font-mono text-sm tracking-wider text-ink-secondary">
                       {account.account_number}
                     </p>
                   </div>
@@ -559,7 +559,7 @@ function ConsumerDashboard() {
                       {formatMoney(account.balance, account.currency)}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between gap-space-6">
+                  <div className="flex flex-wrap items-center justify-between gap-space-4">
                     <span className="inline-flex items-center gap-space-3 text-xs text-ink-tertiary">
                       <PiggyBank aria-hidden="true" className="size-3.5" />
                       Limit {formatMoney(account.daily_transfer_limit, account.currency)}
@@ -603,9 +603,9 @@ function ConsumerDashboard() {
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
-        <Card>
-          <CardHeader className="flex-row items-start justify-between gap-space-6">
-            <div className="flex flex-col gap-space-3">
+        <Card className="min-w-0">
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-space-4">
+            <div className="flex min-w-0 flex-col gap-space-3">
               <CardTitle>Recent activity</CardTitle>
               <p className="text-sm text-ink-tertiary">Your last eight ledger entries.</p>
             </div>
@@ -626,7 +626,7 @@ function ConsumerDashboard() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Need something?</CardTitle>
             <p className="text-sm text-ink-tertiary">

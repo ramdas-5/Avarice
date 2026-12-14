@@ -93,11 +93,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="relative min-h-screen overflow-x-clip bg-background text-foreground">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 app-atmosphere" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 surface-grid opacity-70" />
 
-      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:px-8">
+      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl grid-cols-1 gap-8 px-4 py-6 sm:py-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:px-8">
         <section className="flex flex-col gap-space-8 lg:pr-8">
           <Brand to="/" />
 
@@ -235,7 +235,7 @@ export default function LoginPage() {
               </div>
             </form>
 
-            <div className="mt-space-8 flex items-center justify-between gap-space-6 border-t border-border pt-space-7 text-xs text-ink-tertiary">
+            <div className="mt-space-8 flex flex-wrap items-center justify-between gap-space-4 border-t border-border pt-space-7 text-xs text-ink-tertiary">
               <span className="inline-flex items-center gap-space-3">
                 <UserCheck aria-hidden="true" className="size-3.5" />
                 Provisioned accounts only

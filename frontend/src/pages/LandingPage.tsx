@@ -106,7 +106,7 @@ function MockConsole() {
         </span>
       </div>
 
-      <div className="mt-space-8 grid grid-cols-2 gap-space-6">
+      <div className="mt-space-8 grid grid-cols-1 gap-space-6 min-[420px]:grid-cols-2">
         <div className="rounded-md border border-border bg-surface-muted p-space-7">
           <p className="flex items-center gap-space-3 text-xs text-ink-tertiary">
             <Landmark className="size-3.5" />
@@ -168,7 +168,7 @@ function MockConsole() {
 
 export default function LandingPage() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="relative min-h-screen overflow-x-clip bg-background text-foreground">
       <a
         href="#landing-main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-md focus:bg-surface-strong focus:px-space-8 focus:py-space-6 focus:text-sm focus:font-semibold focus:text-primary-foreground"
@@ -217,7 +217,7 @@ export default function LandingPage() {
       </header>
 
       <main id="landing-main" className="relative z-10">
-        <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:px-8 lg:py-24">
+        <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:px-8 lg:py-24">
           <div className="flex flex-col items-start gap-space-8">
             <span className="inline-flex w-fit items-center gap-space-3 rounded-sm border border-brand-accent/30 bg-brand-accent/10 px-space-6 py-space-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-accent">
               <ShieldCheck aria-hidden="true" className="size-3.5" />
@@ -235,14 +235,14 @@ export default function LandingPage() {
               by your administrator.
             </p>
 
-            <div className="flex flex-wrap items-center gap-space-6">
-              <Button asChild size="lg">
+            <div className="flex w-full flex-col gap-space-6 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <Button asChild size="lg" className="w-full sm:w-auto">
                 <Link to="/login">
                   Sign in to your console
                   <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg">
+              <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
                 <a href="#how-it-works">How access works</a>
               </Button>
             </div>
@@ -414,14 +414,14 @@ export default function LandingPage() {
               ))}
             </ol>
 
-            <div className="mt-8 flex flex-wrap items-center gap-space-6">
-              <Button asChild>
+            <div className="mt-8 flex w-full flex-col gap-space-6 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <Button asChild className="w-full sm:w-auto">
                 <Link to="/login">
                   Sign in to your console
                   <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </Button>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="w-full sm:w-auto">
                 <a href="#security">Read about security</a>
               </Button>
             </div>
@@ -441,7 +441,7 @@ export default function LandingPage() {
             <Button
               asChild
               size="lg"
-              className="bg-surface-base text-surface-muted hover:bg-surface-base/90 active:bg-surface-base/80"
+              className="w-full bg-surface-base text-surface-muted hover:bg-surface-base/90 active:bg-surface-base/80 sm:w-auto"
             >
               <Link to="/login">Sign in</Link>
             </Button>

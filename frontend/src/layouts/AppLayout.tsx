@@ -26,7 +26,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { Brand, BrandFooter } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -194,6 +194,7 @@ export default function AppLayout() {
   const { user, logout } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -205,9 +206,10 @@ export default function AppLayout() {
   });
   const unread = unreadQuery.data?.unread ?? 0;
 
+  // Close the mobile drawer after every route change.
   useEffect(() => {
     setMobileOpen(false);
-  }, [navigate]);
+  }, [location.pathname]);
 
   useEffect(() => {
     function handleResize() {
@@ -216,6 +218,21 @@ export default function AppLayout() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  // While the drawer is open: lock page scroll and let Escape close it.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileOpen(false);
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileOpen]);
 
   if (!user) return null;
 
@@ -256,7 +273,7 @@ export default function AppLayout() {
       />
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex items-center justify-between gap-space-6 border-b border-border bg-background/85 px-4 py-space-7 backdrop-blur lg:hidden">
+      <div className="sticky top-0 z-40 flex items-center justify-between gap-space-4 border-b border-border bg-background/85 px-4 py-space-5 backdrop-blur lg:hidden">
         <Brand />
         <Button
           variant="outline"
@@ -270,24 +287,26 @@ export default function AppLayout() {
         </Button>
       </div>
 
-      {mobileOpen ? (
-        <button
-          type="button"
-          aria-label="Close navigation overlay"
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
-        />
-      ) : null}
-
       <div className="relative z-10 mx-auto flex w-full max-w-[1600px]">
+        {/* The overlay sits inside this stacking context so the drawer (z-50)
+            stays above it and its links stay tappable on small screens. */}
+        {mobileOpen ? (
+          <button
+            type="button"
+            aria-label="Close navigation overlay"
+            onClick={() => setMobileOpen(false)}
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          />
+        ) : null}
+
         <aside
           id="app-sidebar"
           className={cn(
-            "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-surface-raised/95 backdrop-blur transition-transform duration-normal lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+            "fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] max-w-full flex-col border-r border-border bg-surface-raised/95 backdrop-blur transition-transform duration-normal lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0",
             mobileOpen ? "translate-x-0" : "-translate-x-full",
           )}
         >
-          <div className="flex items-center justify-between border-b border-border px-4 py-space-8">
+          <div className="flex items-center justify-between border-b border-border px-4 py-space-6">
             <Brand />
             <Button
               variant="ghost"
@@ -348,7 +367,7 @@ export default function AppLayout() {
             </div>
           </nav>
 
-          <div className="border-t border-border p-3">
+          <div className="border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center gap-space-6 rounded-md border border-border bg-surface-muted p-space-6">
               <span
                 aria-hidden="true"

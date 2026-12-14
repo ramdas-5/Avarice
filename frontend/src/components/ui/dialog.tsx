@@ -134,12 +134,12 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog-panel relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-muted shadow-1 sm:rounded-xl",
+          "dialog-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-muted shadow-1 sm:rounded-xl",
           SIZE_CLASSES[size],
         )}
       >
         <div className="flex items-start justify-between gap-space-6 border-b border-border p-space-8">
-          <div className="flex flex-col gap-space-3">
+          <div className="flex min-w-0 flex-col gap-space-3">
             <h2
               id={titleId}
               className={cn(
@@ -165,10 +165,10 @@ export function Dialog({
           </button>
         </div>
 
-        <div className="scrollbar-thin overflow-y-auto p-space-8">{children}</div>
+        <div className="scrollbar-thin overscroll-contain overflow-y-auto p-space-8">{children}</div>
 
         {footer ? (
-          <div className="flex flex-col-reverse gap-space-6 border-t border-border bg-surface-raised p-space-8 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-space-6 border-t border-border bg-surface-raised p-space-8 pb-[max(var(--space-8),env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
             {footer}
           </div>
         ) : null}

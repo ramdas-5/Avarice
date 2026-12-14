@@ -25,7 +25,7 @@ export function Pagination({
       <p className="text-xs text-ink-tertiary" aria-live="polite">
         {total === 0 ? "No results" : `Showing ${from}–${to} of ${total}`}
       </p>
-      <div className="flex items-center gap-space-6">
+      <div className="flex w-full flex-wrap items-center gap-space-4 sm:w-auto sm:gap-space-6">
         <Button
           type="button"
           variant="outline"
