@@ -4,16 +4,12 @@ import { cn } from "@/lib/utils";
 
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <span
+    <img
+      src="/logo_png.png"
+      alt=""
       aria-hidden="true"
-      className={cn(
-        "relative inline-flex size-8 items-center justify-center overflow-hidden rounded-md bg-surface-strong text-primary-foreground shadow-1",
-        className,
-      )}
-    >
-      <span className="text-sm font-bold tracking-tight">A</span>
-      <span className="absolute inset-x-0 bottom-0 h-1/3 bg-black/20" />
-    </span>
+      className={cn("size-8 rounded-md", className)}
+    />
   );
 }
 
