@@ -44,7 +44,7 @@ Avarice 2.O puts everything in one place and adds rules:
 | **STAFF** | The counter person | Opens accounts, takes cash, serves customers, first KYC check. |
 | **CONSUMER** | The customer | Own accounts only. Requests money movements. Uses KYC, cards, bills, deposits, loans. |
 
-**Important:** a role is not a menu hidden in the browser. The server checks the role on every call. If a customer calls an admin endpoint directly, the server answers 403 "not allowed". This is a favourite exam question — see Part 14.
+**Important:** a role is not a menu hidden in the browser. The server checks the role on every call. If a customer calls an admin endpoint directly, the server answers 403 "not allowed". This is a favourite exam question — see Part 16.
 
 ---
 
@@ -343,9 +343,310 @@ npm run build
 
 If both pass, your change is safe to push.
 
+When it works on your laptop, go to Part 10. That part puts the same code on the internet.
+
 ---
 
-## Part 10 — Use the live site (demo time)
+## Part 10 — How to deploy, step by step (and why each step)
+
+This part is the long one. It takes the project from your laptop to three free hosts on the internet. Every step has a **Why** line under it, so you can explain the choice in the viva and not just copy commands.
+
+The exact command runbook with every variable is in `DEPLOYMENT.md`. This part explains the same thing in easy words and adds the reason for each decision.
+
+### 10.0 The picture first
+
+```text
+  Browser
+     │  https://avarice-six.vercel.app          (React build, Vercel Hobby, free)
+     │  fetch https://avarice-api.onrender.com/api/v1/...
+     ▼
+  FastAPI on Render free web service   (one sleeping instance)
+     │  asyncpg over TLS
+     ▼
+  PostgreSQL on Neon free              (pooled endpoint for the app)
+
+  GitHub Actions  ── alembic upgrade head ──►  Neon (direct endpoint)
+                  └── POST to the Render deploy hook ──►  new API code goes live
+```
+
+Four moving parts: repository, database, API, web app. The fifth part is the workflow that creates the tables, because the free API host has no terminal.
+
+### 10.1 Before you start
+
+You need four free accounts and three local tools.
+
+| Thing | Why you need it |
+| --- | --- |
+| GitHub account with the repository pushed | Render and Vercel both build from the repository, not from your laptop. |
+| Neon account | It gives a real PostgreSQL 15 database with the `NUMERIC` type and row locks. |
+| Render account, signed in with GitHub | It runs the FastAPI process and gives it a public HTTPS address. |
+| Vercel account, signed in with GitHub | It builds the React app and gives it a public HTTPS address. |
+| Python 3.11 or newer | To run the checks, the migrations and the seed from your laptop. |
+| Node 20 or newer | To build the React app the same way Vercel will build it. |
+| A 64 character secret | It signs the access tokens. One value, used in two places. |
+
+Make the secret now and keep it in a safe place:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+
+**Why a long random secret:** the token signature is the only thing that proves a token is real. A short or guessed secret lets anyone make a valid admin token.
+
+Before you deploy, prove the code builds. A failing build on a host with no terminal is very hard to debug.
+
+```bash
+cd backend
+pip install -r requirements.txt
+python -m ruff check app alembic tests seed.py
+cd ../frontend
+npm ci
+npm run build
+```
+
+**Why `npm ci` and not `npm install`:** `npm ci` uses the committed `package-lock.json` exactly, so the machine that builds is the same as the machine you tested.
+
+### 10.2 Step 1 — Push the code to GitHub
+
+```bash
+git init
+git add .
+git commit -m "Avarice 2.O"
+git branch -M main
+git remote add origin https://github.com/<you>/<repo>.git
+git push -u origin main
+```
+
+**Why first:** both hosts take the code from the repository. Every later step points at this one commit history, so a fix is a new commit, not a file upload.
+
+**Why `main`:** Render and the workflow both watch the `main` branch by default. One branch means one truth.
+
+### 10.3 Step 2 — Create the database on Neon
+
+1. Neon Console → **New Project**. Name it `avarice`.
+2. Pick the region that is closest to your Render region. This project uses **AWS us-east-2 (Ohio)** for both.
+3. Open **Connect** and copy **two** strings.
+
+| String | Host contains | Used by |
+| --- | --- | --- |
+| Pooled | `-pooler` | the API on Render (`DATABASE_URL`) |
+| Direct | no `-pooler` | `alembic` and `seed.py` (`DATABASE_URL_DIRECT`) |
+
+Keep `?sslmode=require` in both. The backend converts it to the asyncpg TLS option on its own.
+
+**Why PostgreSQL and not SQLite:** the money column is `NUMERIC(18,4)`, and the system needs real row locks and real transactions. SQLite has neither at the level a bank ledger needs.
+
+**Why two URLs:** the pooled endpoint is a connection pooler (PgBouncer). It is good for many short app connections, but it can fail on schema changes. So the app uses the pooled URL and migrations use the direct URL.
+
+**Why the same region for database and API:** every query is a network trip. Two far apart regions make every screen slow, and no amount of code fixes that.
+
+**Free plan fact:** Neon stops the compute after some idle minutes. The first query after that takes one or two seconds. The engine has `pool_pre_ping=True`, so it reconnects without an error.
+
+### 10.4 Step 3 — Deploy the API on Render (free plan)
+
+1. Render Dashboard → **New +** → **Blueprint** → choose the repository.
+2. Render reads `render.yaml` and shows one service: `avarice-api`, plan Free, root `backend`, health check `/health`.
+3. Fill the three prompted values: `DATABASE_URL` (the pooled URL), `JWT_SECRET_KEY` (your 64 character secret) and `CORS_ORIGINS` (leave `["http://localhost:5173"]` for now).
+4. Click **Apply**. Render installs the Python packages and starts `uvicorn`.
+5. Note the URL: `https://<service>.onrender.com`.
+
+**Why a Blueprint and not clicks:** the service settings live in a file in the repository. If the service is deleted, or a teammate rebuilds it, the same file gives the same result. Clicks are lost; a file is not.
+
+**Why `rootDir: backend`:** the repository holds two apps. Without this, Render looks for `requirements.txt` in the root and the build fails with `No module named ...`.
+
+**Why `healthCheckPath: /health`:** Render calls this to decide if the instance is alive. `/health` does not touch the database, so a sleeping database never marks a healthy API as dead.
+
+**Why `autoDeploy: false`:** the API must not go live before the new tables exist. The workflow triggers the deploy **after** the migrations pass. If auto deploy were on, new code could meet an old schema.
+
+**Why the app refuses to start with a bad secret:** with `APP_ENV=production`, the settings check stops the boot when `JWT_SECRET_KEY` is under 32 characters or `COOKIE_SECURE` is not `true`. A wrong setting becomes a clear error, not a silent security hole.
+
+**Why `DB_STATEMENT_CACHE_SIZE=0`:** the pooler reuses server connections. A cached prepared statement can then already exist, and the query fails with `prepared statement "__asyncpg_stmt_..." already exists`. Zero turns the cache off.
+
+Check liveness and the database link:
+
+```bash
+curl -fsS https://<service>.onrender.com/health
+curl -fsS https://<service>.onrender.com/health/db
+```
+
+**Why two checks:** `/health` proves the process runs. `/health/db` runs `SELECT 1` and proves the network, the password and the TLS work. A fresh database passes both even with no tables, so they do not prove the schema.
+
+**A free instance that was idle takes 30 to 60 seconds to answer the first call.** It is waking, not broken. Run the command again.
+
+### 10.5 Step 4 — Create the tables and the first admin
+
+A free Render instance has **no shell** and **no pre-deploy command** (both are paid). So the tables are created from GitHub Actions.
+
+1. Render → your service → **Settings** → **Deploy Hook** → *Create Deploy Hook*. Copy the URL.
+2. GitHub → **Settings → Secrets and variables → Actions → New repository secret**. Add:
+
+| Secret | Value |
+| --- | --- |
+| `DATABASE_URL_DIRECT` | the direct Neon URL |
+| `JWT_SECRET_KEY` | the same secret as Render |
+| `RENDER_DEPLOY_HOOK_URL` | the hook from step 1 |
+| `INITIAL_ADMIN_EMAIL` | your admin email |
+| `INITIAL_ADMIN_PASSWORD` | optional. If you omit it, the seed makes a strong one and prints it once |
+
+3. GitHub → **Actions** → **Backend — migrate & deploy** → **Run workflow**: `seed_admin` = true (first run only), `deploy` = true.
+4. Read the log. It shows `Running upgrade ... -> 0004_loans`, then `0004_loans (head)`, then `ADMIN created successfully`, then `Render deploy triggered`.
+
+**Why not `alembic upgrade head` at app start:** the free plan runs one small instance that sleeps and wakes. Two waking instances would run the migration twice at the same moment. Migrations belong in one controlled place, not in the boot path.
+
+**Why the direct URL here:** schema changes through the pooler can hang or fail. The direct endpoint has no pooler in front of it.
+
+**Why a repository secret and not a variable:** a variable is shown in plain text to anyone who can read the repository. A secret is hidden and is masked in the logs.
+
+**Why the workflow fails when the hook is missing:** a missing hook used to leave the old API live while the job reported success. Now the job fails, so you never think a change is live when it is not.
+
+**If the job fails in about 20 seconds with no Alembic lines,** a secret is missing. The first step is called *Preflight — verify secrets* and it names the exact secret to add.
+
+**Path B, no Actions:** run the same migration from your laptop against the direct URL, then create the admin:
+
+```bash
+cd backend
+DATABASE_URL="postgresql://...direct..." JWT_SECRET_KEY="<secret>" APP_ENV=production COOKIE_SECURE=true \
+  python -m alembic upgrade head
+
+python seed.py --email admin@yourdomain.com --full-name "System Administrator"
+```
+
+Then press **Manual Deploy → Deploy latest commit** in Render.
+
+**Why `seed.py` and not a sign up page:** a bank does not let a stranger create an account. The first admin is made once by the owner, with a temporary password and `must_change_password=true`, so the first sign in must change it.
+
+### 10.6 Step 5 — Deploy the web app on Vercel
+
+1. Vercel → **Add New… → Project** → import the same repository.
+2. Framework **Vite**, **Root Directory** `frontend`, build `npm run build`, output `dist`.
+3. Add the environment variables for Production and Preview: `VITE_API_BASE_URL` = `https://<service>.onrender.com` and `VITE_APP_NAME` = `Avarice 2.O`.
+4. **Deploy**. Note the domain: `https://<project>.vercel.app`.
+
+**Why the origin only, no `/api/v1`:** `src/lib/api.ts` adds `/api/v1` itself. A value that already has it gives `/api/v1/api/v1/...` and every call returns 404. This is the most common first-deploy mistake.
+
+**Why you must redeploy after changing `VITE_API_BASE_URL`:** Vite copies `VITE_*` values into the built files at build time. The browser gets a fixed string. A restart changes nothing.
+
+**Why `frontend/vercel.json` has a rewrite:** the app is a single page with client routes. Without the rewrite, a reload on `/accounts/<id>` asks Vercel for a file that does not exist and returns 404.
+
+**Why the lock file is committed:** Vercel then installs exactly the versions you tested.
+
+### 10.7 Step 6 — Connect the two hosts (CORS and the cookie)
+
+The web app and the API are on two different free domains: `*.vercel.app` and `*.onrender.com`. To a browser these are **different sites**. The refresh cookie is therefore a third party cookie, and three settings must agree.
+
+Render → Environment:
+
+```text
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+CORS_ORIGINS=https://<project>.vercel.app
+```
+
+**Why `SameSite=None`:** with `Strict` or `Lax`, the browser does not send the cookie on a cross-site call. Sign in works, then the page reloads, the refresh call has no cookie, and you land back on the login page.
+
+**Why `Secure=true`:** a `SameSite=None` cookie is only accepted over HTTPS.
+
+**Why the exact origin in `CORS_ORIGINS`:** the browser compares scheme and host, character for character, with no trailing slash. `*` cannot be used together with credentials, so the API refuses it at start.
+
+**Why not one domain:** a paid domain would put both on `app.example.com` and `api.example.com`. Then `SameSite=Strict` works and even Safari is happy. On the free plan the two hostnames are unavoidable, so `None` is the price.
+
+Check the cookie after a sign in: DevTools → **Application → Cookies → the onrender host**. You must see `avarice_refresh_token` with `HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/v1/auth`.
+
+Check CORS with one command:
+
+```bash
+curl -i -X OPTIONS https://<service>.onrender.com/api/v1/auth/login \
+  -H "Origin: https://<project>.vercel.app" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type"
+```
+
+You must see `access-control-allow-origin: https://<project>.vercel.app` and `access-control-allow-credentials: true`.
+
+### 10.8 Step 7 — Test the live site
+
+```bash
+curl -fsS https://<service>.onrender.com/health          # ok
+curl -fsS https://<service>.onrender.com/health/db       # database reachable
+curl -s -o /dev/null -w "%{http_code}\n" https://<service>.onrender.com/api/v1/accounts   # 401
+curl -s -o /dev/null -w "%{http_code}\n" https://<project>.vercel.app                    # 200
+```
+
+**Why 401 is the correct answer for `/api/v1/accounts`:** an unauthenticated call must be refused. A 200 there would mean the guard is missing.
+
+Then in a private window: sign in as the seeded admin, set a new password, land on the dashboard, hard reload and stay signed in, make one STAFF user and one CONSUMER user, verify the consumer KYC, open an account, take the ten figures for the report, then sign out.
+
+**Why a private window:** an old cookie from a local test can hide a broken production cookie.
+
+### 10.9 Day 2 — ship a change, then roll back if needed
+
+| Task | Steps |
+| --- | --- |
+| Backend change | Push to `main` → Actions runs the migrations → the hook deploys. Then run the checks from 10.8. |
+| Frontend change | Push to `main` → Vercel builds and promotes. No action needed. |
+| Manual path | `alembic upgrade head` first, then **Manual Deploy** in Render. New code must never meet an old schema. |
+| Roll back the API | Render → **Deploys** → ⋯ → **Rollback**. |
+| Roll back a migration | `alembic downgrade 0003_query_indexes`. Never go below `0001_initial_schema` on a database with real rows: it drops tables. |
+| Roll back the web app | Vercel → **Deployments** → **Promote to Production** on the older build. |
+| Read logs with no shell | Render → **Logs**, Vercel → **Deployment logs**, GitHub → **Actions** run log. |
+
+**Why roll back the database last and with care:** code can be swapped in seconds. Data cannot. A downgrade that drops a table deletes every row in it.
+
+### 10.10 Cold start, cost and limits
+
+| Fact | What you do about it |
+| --- | --- |
+| Render sleeps after 15 idle minutes | Accept it for a demo, or ping `/health` every 5 to 10 minutes with a free monitor. |
+| 750 free instance hours per month | One service awake all month is about 744 hours. It just fits, so do not add a second free service. |
+| Neon stops compute when idle | The first query is slower. `pool_pre_ping` reconnects. |
+| 512 MB RAM and 0.1 CPU | Keep one `uvicorn` worker and leave `DB_POOL_SIZE` at 5. |
+| Vercel Hobby licence | Personal and non-commercial use. A student project fits. |
+
+**Why keep-alive is optional and off by default:** it uses most of the 750 hours. Turn it on only for the week of the demo.
+
+### 10.11 Common failures on the free tier
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| Boot fails: `JWT_SECRET_KEY must be at least 32 characters` | production check | Use the 64 character secret. |
+| Boot fails: `COOKIE_SECURE must be true` | production check | Set `COOKIE_SECURE=true`. |
+| Sign in works, reload signs you out | strict cookie on a cross-site call | `COOKIE_SAMESITE=none` plus `COOKIE_SECURE=true`. |
+| Browser console shows a CORS error | origin does not match exactly | Fix `CORS_ORIGINS`, save, wait for the restart. |
+| `NETWORK_ERROR` in the app | wrong `VITE_API_BASE_URL`, or the API is asleep | Origin only, no `/api/v1`; wait; redeploy after a change. |
+| Build fails: `No module named ...` | root directory not set to `backend` | Set it, or use the Blueprint. |
+| `relation "users" does not exist` | migrations never ran | Run the workflow, or `alembic upgrade head` locally. |
+| Actions job fails in 20 s with no Alembic output | a secret is empty | Read the preflight step; it names the secret. |
+| Deploy says success but a new endpoint returns 404 | Render did not take the commit | Render → **Events**; use **Manual Deploy → Deploy latest commit**. |
+
+### 10.12 Why these services, and not others
+
+| Choice | Reason | What happens without it |
+| --- | --- | --- |
+| Neon for the database | Real PostgreSQL features on a free plan, with a pooled and a direct endpoint | SQLite would lose row locks and real decimals |
+| Render for the API | Runs a normal Python process with HTTPS and a health check, free | A paid VPS would cost money and need server upkeep |
+| GitHub Actions for migrations | The free API host has no shell | You would need a paid plan just to run one command |
+| Vercel for the web app | A static build, a global cache, a free HTTPS domain | A self hosted server would need patching and a domain |
+| One repository for both apps | One history, one review, matching versions | Two repositories drift, and an API change breaks the app silently |
+| Migrations in the pipeline | The schema changes before the code that needs it | New code meets an old schema and throws 500 errors |
+| Manual deploy for the API | The order migrations then deploy is guaranteed | Auto deploy can ship code before the tables exist |
+
+**The one sentence for the viva:** *"The database is Neon, the API is on Render, the web app is on Vercel, and the migrations run in GitHub Actions because the free API host has no terminal. The order is always schema first, then code."*
+
+### 10.13 Security rules for this deployment
+
+- [ ] `APP_ENV=production` and `DEBUG=false`.
+- [ ] `JWT_SECRET_KEY` is 32 random characters or more, and lives only in Render and GitHub secrets.
+- [ ] `COOKIE_SECURE=true`. `COOKIE_SAMESITE=none` only because the two free hostnames differ.
+- [ ] `CORS_ORIGINS` lists exact origins, never `*`.
+- [ ] Only `VITE_*` values are on Vercel. `DATABASE_URL` and `JWT_SECRET_KEY` never go to the frontend host.
+- [ ] The seeded admin password is changed at the first sign in.
+- [ ] Add rate limiting at the edge for `/api/v1/auth/*`. The app has none built in.
+- [ ] Take a `pg_dump` before a risky change. Neon free keeps few backups.
+- [ ] Treat the free deployment as a demo: one instance, sleeping compute, no service guarantee.
+
+---
+
+## Part 11 — Use the live site (demo time)
 
 Open https://avarice-six.vercel.app
 
@@ -378,7 +679,7 @@ Practice this twice. Do not type long values on stage.
 
 ---
 
-## Part 11 — How to keep the project healthy
+## Part 12 — How to keep the project healthy
 
 | Habit | Why |
 | --- | --- |
@@ -390,7 +691,7 @@ Practice this twice. Do not type long values on stage.
 
 ---
 
-## Part 12 — Troubleshooting
+## Part 13 — Troubleshooting
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
@@ -407,7 +708,7 @@ Practice this twice. Do not type long values on stage.
 
 ---
 
-## Part 13 — Files in this folder
+## Part 14 — Files in this folder
 
 | File | What it is |
 | --- | --- |
@@ -417,12 +718,13 @@ Practice this twice. Do not type long values on stage.
 | `04_Progress_Report_October_2026.md` | Third month report |
 | `05_Three_Month_Project_Report.md` | Full project report, easy language |
 | `06_Full_Project_Guide.md` | This file: everything from zero to end |
+| `screenshots/` | The ten report figures named `01-landing.png` to `10-audit.png`. The list is in the report, section 11.1. |
 | `README.md` | Technical description of the project |
 | `DEPLOYMENT.md` | Step by step hosting guide |
 
 ---
 
-## Part 14 — Viva questions and short answers
+## Part 15 — Viva questions and short answers
 
 **Q: What is your project?**
 A: A banking management website with four roles, a safe ledger, approvals and an audit log. It is live on the internet.
@@ -471,7 +773,7 @@ A: Email and SMS notices, scheduled interest accrual, automated browser tests, a
 
 ---
 
-## Part 15 — Final checklist before you submit
+## Part 16 — Final checklist before you submit
 
 - [ ] All six markdown files are in the root folder.
 - [ ] Team names, registration numbers and roll numbers are correct on every file.
@@ -482,7 +784,7 @@ A: Email and SMS notices, scheduled interest accrual, automated browser tests, a
 - [ ] You can explain the login and the reversal flows on a whiteboard.
 - [ ] The GitHub repository is public and the README is up to date.
 - [ ] You know which part each team member did.
-- [ ] You have a screenshot of the dashboard and the audit page.
+- [ ] The ten figures in `screenshots/` exist and match section 11.1 of the report.
 
 ---
 

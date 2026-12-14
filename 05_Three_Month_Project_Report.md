@@ -259,6 +259,33 @@ These rules are the reason the system can be trusted. Each one is enforced in th
 | Officer | Approvals, users |
 | Admin | Reports, branches, approval limits, audit, settings |
 
+### 11.1 Screenshots (ten figures)
+
+Ten figures are enough for this report. Fewer looks thin, more looks like a picture book. Put the image files in a folder named `screenshots/` in the repository root and use the exact names below, so the report and the folder always match.
+
+| Fig. | File name | Screen | Role shown | The reader must see |
+| --- | --- | --- | --- | --- |
+| 11.1 | `screenshots/01-landing.png` | Landing page | Not signed in | One entry point and no public sign up form. |
+| 11.2 | `screenshots/02-login.png` | Sign in | Not signed in | Email and password only, plus the note that accounts are made by officers. |
+| 11.3 | `screenshots/03-dashboard-admin.png` | Dashboard | ADMIN | Totals, the 7 day trend and the pending approvals count. |
+| 11.4 | `screenshots/04-dashboard-mobile.png` | Dashboard on a phone | CONSUMER | The same screen at 390 px wide: no sideways scroll, the menu in a drawer. |
+| 11.5 | `screenshots/05-accounts.png` | Accounts | CONSUMER | Only the customer's own accounts; the balance and the daily limit. |
+| 11.6 | `screenshots/06-transactions.png` | Transactions | STAFF | The ledger with filters, reference IDs and statuses. |
+| 11.7 | `screenshots/07-approvals.png` | Approvals | MANAGER | A pending item and the Approve and Reject buttons. |
+| 11.8 | `screenshots/08-kyc.png` | KYC | CONSUMER | The three required documents and the two step review. |
+| 11.9 | `screenshots/09-loans.png` | Loans | CONSUMER | One application, its stage, and the EMI schedule. |
+| 11.10 | `screenshots/10-audit.png` | Audit log | ADMIN | Who, what, time, IP and the CSV export button. |
+
+Rules for the ten figures:
+
+1. Use the live site and the test accounts only. Never show a real customer name or a real account number.
+2. Crop to the window. Do not paste a whole desktop with other windows in it.
+3. Take the desktop figures at about 1440 x 900 and the phone figure at about 390 x 844.
+4. Print one figure for each area: public, dashboard, money, approvals, identity, credit, control. Do not add a picture of every one of the 24 screens.
+5. Give every figure a caption under the image, for example: *Figure 11.7 — Approvals queue as MANAGER. The item is PENDING, so no money has moved yet.*
+
+If one image is missing on the day you print, keep the row and add the file later. Do not remove the row, because the text refers to it.
+
 ---
 
 ## 12. How the three months were spent
@@ -304,13 +331,21 @@ Total effort: about **674 hours** across four members.
 - KYC cannot be submitted without the three required documents.
 - KYC becomes VERIFIED only after the manager step.
 
-### 13.4 System tests
+### 13.4 Screen tests
+- Every route opens at 360, 768, 1024 and 1440 px wide with no sideways page scroll.
+- The mobile menu opens, closes with Escape, and closes after a tap on a link.
+- A long table scrolls inside its own box, not the whole page.
+- A dialog fits on a phone and its buttons stack full width.
+
+### 13.5 System tests
 - `ruff` style check passes.
 - `pytest` schema checks pass.
 - `alembic check` shows the models and migrations agree.
 - `npm run typecheck` passes.
 - `npm run build` passes.
 - Full walk through on the live site with all four roles.
+- The ten figures in section 11.1 match the screens in the live site.
+- A width sweep at 360, 768 and 1024 px: no page scrolls sideways, and the menu works at 360 px.
 
 ---
 
