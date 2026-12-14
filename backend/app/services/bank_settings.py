@@ -14,6 +14,8 @@ from app.schemas.settings import BankSettings, BankSettingsUpdate
 DEFAULTS: dict[str, Any] = {
     "high_value_threshold": "10000.0000",
     "default_daily_transfer_limit": "10000.0000",
+    "default_daily_withdrawal_limit": "10000.0000",
+    "default_daily_deposit_limit": "10000.0000",
     "interest_rate": "0.0250",
     "system_frozen": False,
 }
@@ -21,6 +23,8 @@ DEFAULTS: dict[str, Any] = {
 DESCRIPTIONS: dict[str, str] = {
     "high_value_threshold": "Manager approval threshold for high-value transactions",
     "default_daily_transfer_limit": "Default daily transfer limit for new accounts",
+    "default_daily_withdrawal_limit": "Default daily withdrawal limit for new accounts",
+    "default_daily_deposit_limit": "Default daily deposit limit for new accounts",
     "interest_rate": "Annual interest rate used for reporting",
     "system_frozen": "When true, new financial mutations are blocked",
 }

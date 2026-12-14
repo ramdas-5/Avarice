@@ -434,7 +434,6 @@ Total effort: about **674 hours** across four members.
 
 Avarice 2.O is a complete banking console for a small branch. It covers identity, accounts, money movement, approvals, products, governance and reporting. Its strength is not the number of screens; it is that the money rules are written in the code. Entries cannot be edited, duplicates cannot post, balances cannot be overwritten, and every important action leaves a record.
 
-The team Rapid Neuron finished the three month plan on schedule, with a Hard, two Medium and one Easy work package, a live site, and full documentation. A new team can continue the work from the repository and the guide file `06_Full_Project_Guide.md`.
 
 ---
 

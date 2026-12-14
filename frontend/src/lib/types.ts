@@ -215,6 +215,8 @@ export interface AuditLog {
 export interface BankSettings {
   high_value_threshold: string;
   default_daily_transfer_limit: string;
+  default_daily_withdrawal_limit: string;
+  default_daily_deposit_limit: string;
   interest_rate: string;
   system_frozen: boolean;
 }

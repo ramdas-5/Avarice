@@ -27,6 +27,8 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const [threshold, setThreshold] = useState("");
   const [limit, setLimit] = useState("");
+  const [withdrawalLimit, setWithdrawalLimit] = useState("");
+  const [depositLimit, setDepositLimit] = useState("");
   const [interest, setInterest] = useState("");
   const [frozen, setFrozen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,8 @@ export default function SettingsPage() {
     if (!settingsQuery.data) return;
     setThreshold(settingsQuery.data.high_value_threshold);
     setLimit(settingsQuery.data.default_daily_transfer_limit);
+    setWithdrawalLimit(settingsQuery.data.default_daily_withdrawal_limit);
+    setDepositLimit(settingsQuery.data.default_daily_deposit_limit);
     setInterest(percentFromRate(settingsQuery.data.interest_rate));
     setFrozen(settingsQuery.data.system_frozen);
   }, [settingsQuery.data]);
@@ -49,6 +53,8 @@ export default function SettingsPage() {
     settingsQuery.data !== undefined &&
     (threshold !== settingsQuery.data.high_value_threshold ||
       limit !== settingsQuery.data.default_daily_transfer_limit ||
+      withdrawalLimit !== settingsQuery.data.default_daily_withdrawal_limit ||
+      depositLimit !== settingsQuery.data.default_daily_deposit_limit ||
       interest !== percentFromRate(settingsQuery.data.interest_rate) ||
       frozen !== settingsQuery.data.system_frozen);
 
@@ -56,6 +62,8 @@ export default function SettingsPage() {
     setError(null);
     const thresholdValue = Number(threshold);
     const limitValue = Number(limit);
+    const withdrawalLimitValue = Number(withdrawalLimit);
+    const depositLimitValue = Number(depositLimit);
     const interestValue = Number(interest);
 
     if (!Number.isFinite(thresholdValue) || thresholdValue < 0) {
@@ -64,6 +72,14 @@ export default function SettingsPage() {
     }
     if (!Number.isFinite(limitValue) || limitValue <= 0) {
       setError("The default daily transfer limit must be greater than zero.");
+      return;
+    }
+    if (!Number.isFinite(withdrawalLimitValue) || withdrawalLimitValue <= 0) {
+      setError("The default daily withdrawal limit must be greater than zero.");
+      return;
+    }
+    if (!Number.isFinite(depositLimitValue) || depositLimitValue <= 0) {
+      setError("The default daily deposit limit must be greater than zero.");
       return;
     }
     if (!Number.isFinite(interestValue) || interestValue < 0 || interestValue > 100) {
@@ -76,11 +92,15 @@ export default function SettingsPage() {
       const updated = await settingsApi.update({
         high_value_threshold: thresholdValue.toFixed(4),
         default_daily_transfer_limit: limitValue.toFixed(4),
+        default_daily_withdrawal_limit: withdrawalLimitValue.toFixed(4),
+        default_daily_deposit_limit: depositLimitValue.toFixed(4),
         interest_rate: (interestValue / 100).toFixed(4),
         system_frozen: frozen,
       });
       setThreshold(updated.high_value_threshold);
       setLimit(updated.default_daily_transfer_limit);
+      setWithdrawalLimit(updated.default_daily_withdrawal_limit);
+      setDepositLimit(updated.default_daily_deposit_limit);
       setInterest(percentFromRate(updated.interest_rate));
       setFrozen(updated.system_frozen);
       toast({
@@ -154,6 +174,9 @@ export default function SettingsPage() {
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
               </>
             ) : (
               <>
@@ -203,6 +226,54 @@ export default function SettingsPage() {
                   <p className="text-xs leading-relaxed text-ink-tertiary">
                     Applied to new accounts. Existing accounts keep their negotiated limits until a
                     manager adjusts them. Currently {formatMoney(Number(limit) || 0)}.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-space-4">
+                  <Label htmlFor="withdrawal_limit">Default daily withdrawal limit</Label>
+                  <div className="relative">
+                    <LockKeyhole
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-space-7 top-1/2 size-4 -translate-y-1/2 text-ink-tertiary"
+                    />
+                    <Input
+                      id="withdrawal_limit"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={withdrawalLimit}
+                      onChange={(event) => setWithdrawalLimit(event.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                  <p className="text-xs leading-relaxed text-ink-tertiary">
+                    Applied to new accounts. Existing accounts keep their negotiated limits until a
+                    manager adjusts them. Currently {formatMoney(Number(withdrawalLimit) || 0)}.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-space-4">
+                  <Label htmlFor="deposit_limit">Default daily deposit limit</Label>
+                  <div className="relative">
+                    <LockKeyhole
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-space-7 top-1/2 size-4 -translate-y-1/2 text-ink-tertiary"
+                    />
+                    <Input
+                      id="deposit_limit"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={depositLimit}
+                      onChange={(event) => setDepositLimit(event.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                  <p className="text-xs leading-relaxed text-ink-tertiary">
+                    Applied to new accounts. Existing accounts keep their negotiated limits until a
+                    manager adjusts them. Currently {formatMoney(Number(depositLimit) || 0)}.
                   </p>
                 </div>
 
